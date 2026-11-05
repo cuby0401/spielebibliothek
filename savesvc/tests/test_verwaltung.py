@@ -403,3 +403,23 @@ def test_entwickler_nimmt_spiel_offline(client):
     assert client.put("/api/entwickler/offline/admin1/zaehler", json={"offline": True}, headers=p).status_code == 403
     assert client.put("/api/entwickler/offline/spieler1/snake", json={"offline": False}, headers=client.als()).json()["offline"] is False
     assert "spieler1/snake" in {s["id"] for s in client.get("/api/games", headers={**client.als(), "X-Ansicht": "spieler"}).json()}
+
+
+def test_testspiele_nicht_in_meine_spiele(client):
+    client.patch("/api/admin/spiele/admin1/zaehler", json={"testspiel": True}, headers=client.als())
+    assert "admin1/zaehler" not in {s["id"] for s in client.get("/api/entwickler/spiele", headers=client.als()).json()}
+
+
+def test_simulation_startet_leer(client):
+    sim = {**client.als(), "X-Ansicht": "spieler"}
+    client.put("/api/save/admin1/zaehler/stand", json={"data": 1}, headers=sim)
+    client.put("/api/einstellungen", json={"sortierung": "neu"}, headers=sim)
+    echt = client.als()
+    client.put("/api/save/admin1/zaehler/stand", json={"data": 42}, headers=echt)
+    assert client.post("/api/admin/ansicht/spieler/zuruecksetzen", headers=echt).json() == {"geloescht": 1}
+    assert client.get("/api/save/admin1/zaehler/stand", headers=sim).status_code == 404
+    assert client.get("/api/einstellungen", headers=sim).json()["sortierung"] == "alphabetisch"
+    assert client.get("/api/save/admin1/zaehler/stand", headers=echt).json()["data"] == 42     # echtes Konto unberührt
+    assert client.post("/api/admin/ansicht/admin/zuruecksetzen", headers=echt).status_code == 422
+    assert client.post("/api/admin/ansicht/spieler/zuruecksetzen", headers=client.als(SPIELER1)).status_code == 403
+    assert client.post("/api/admin/ansicht/spieler/zuruecksetzen", headers=sim).status_code == 403   # aus der Simulation heraus nicht
