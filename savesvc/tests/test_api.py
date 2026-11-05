@@ -34,7 +34,7 @@ def test_unbekannte_email_403(client):
 
 
 def test_me_und_grossschreibung(client):
-    assert client.get("/api/me", headers=client.als()).json() == {"player": "admin1", "uploader": True, "admin": True}
+    assert client.get("/api/me", headers=client.als()).json() == {"player": "admin1", "uploader": True, "admin": True, "ansicht": None, "echterAdmin": True}
     assert client.get("/api/me", headers=client.als("SPIELER1@example.COM")).json()["player"] == "spieler1"
 
 
@@ -44,7 +44,7 @@ def test_users_yaml_wird_neu_gelesen(client, umgebung):
     umgebung.users.write_text("admin1@example.com: admin1\nneu@example.com: neu\n")
     os.utime(umgebung.users, (time.time() + 5, time.time() + 5))
     # nur spielen: kein eigener Spielordner → kein Upload-Link
-    assert client.get("/api/me", headers=client.als("neu@example.com")).json() == {"player": "neu", "uploader": False, "admin": False}
+    assert client.get("/api/me", headers=client.als("neu@example.com")).json() == {"player": "neu", "uploader": False, "admin": False, "ansicht": None, "echterAdmin": False}
 
 
 def test_ohne_login_kein_404_leck(client):
