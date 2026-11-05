@@ -378,3 +378,28 @@ def test_testspiel_nie_in_der_uebersicht_fuer_andere(client):
     assert {s["id"]: s for s in client.get("/api/admin/spiele", headers=client.als()).json()}["spieler1/snake"]["testspiel"] is True
     sim = {**client.als(), "X-Ansicht": "spieler"}
     assert "spieler1/snake" not in {s["id"] for s in client.get("/api/games", headers=sim).json()}
+
+
+def test_uebersicht_zaehlt_testspiele_getrennt(client, upload):
+    client.patch("/api/admin/spiele/spieler1/snake", json={"testspiel": True}, headers=client.als())
+    d = client.get("/api/admin/uebersicht", headers=client.als()).json()
+    assert d["spiele"] == 3 and d["testspiele"] == 1
+
+
+def test_entwickler_nimmt_spiel_offline(client):
+    p = client.als(SPIELER1)
+    r = client.put("/api/entwickler/offline/spieler1/snake", json={"offline": True, "grund": "  zu viele   Fehler "}, headers=p)
+    assert r.json() == {"offline": True, "grund": "zu viele Fehler"}
+    # andere Spieler sehen es nicht, der Entwickler selbst und Admins schon
+    assert "spieler1/snake" not in {s["id"] for s in client.get("/api/games", headers={**client.als(), "X-Ansicht": "spieler"}).json()}
+    # auch der Autor selbst sieht es in „Ansicht als Spieler“ nicht (Simulation = Sicht eines anderen Spielers)
+    client.put("/api/entwickler/offline/admin1/zaehler", json={"offline": True}, headers=client.als())
+    assert "admin1/zaehler" not in {s["id"] for s in client.get("/api/games", headers={**client.als(), "X-Ansicht": "spieler"}).json()}
+    eigen = {s["id"]: s for s in client.get("/api/games", headers=p).json()}["spieler1/snake"]
+    assert eigen["offline"] is True and eigen["offlineGrund"] == "zu viele Fehler"
+    assert {s["id"]: s for s in client.get("/api/games", headers=client.als()).json()}["spieler1/snake"]["offline"] is True
+    assert {s["id"]: s for s in client.get("/api/entwickler/spiele", headers=p).json()}["spieler1/snake"]["offline"] is True
+    # fremdes Spiel: nein (außer Admin)
+    assert client.put("/api/entwickler/offline/admin1/zaehler", json={"offline": True}, headers=p).status_code == 403
+    assert client.put("/api/entwickler/offline/spieler1/snake", json={"offline": False}, headers=client.als()).json()["offline"] is False
+    assert "spieler1/snake" in {s["id"] for s in client.get("/api/games", headers={**client.als(), "X-Ansicht": "spieler"}).json()}
