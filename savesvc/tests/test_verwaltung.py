@@ -47,7 +47,7 @@ def test_me_admin(client):
 def test_einstellungen(client):
     assert client.get("/api/einstellungen", headers=client.als()).json()["sortierung"] == "alphabetisch"
     r = client.put("/api/einstellungen", json={"sortierung": "zuletzt", "favoriten": ["admin1/zaehler"], "grossansicht": True}, headers=client.als())
-    assert r.json() == {"sortierung": "zuletzt", "favoriten": ["admin1/zaehler"], "grossansicht": True, "bestenliste": True}
+    assert r.json() == {"sortierung": "zuletzt", "favoriten": ["admin1/zaehler"], "grossansicht": True, "bestenliste": True, "gesehen": {}}
     assert client.put("/api/einstellungen", json={"sortierung": "zufall"}, headers=client.als()).status_code == 422
     assert client.get("/api/einstellungen", headers=client.als(SPIELER1)).json()["favoriten"] == []   # je Spieler getrennt
 
@@ -152,6 +152,7 @@ def test_ansicht_als_spieler(client, upload):
     client.patch("/api/admin/spiele/spieler1/snake", json={"versteckt": True}, headers=client.als())
     h = {**client.als(), "X-Ansicht": "spieler"}
     me = client.get("/api/me", headers=h).json()
+    assert isinstance(me.pop("sitzungBis"), int)
     assert me == {"player": "admin1", "uploader": False, "admin": False, "ansicht": "spieler", "echterAdmin": True}
     assert "spieler1/snake" not in {s["id"] for s in client.get("/api/games", headers=h).json()}
     r = client.get("/api/admin/uebersicht", headers=h)
@@ -257,3 +258,28 @@ def test_fehlerbericht_ratelimit_und_kuerzen(client):
     assert len(alle) == 20                                           # höchstens 20 pro Minute
     client.post("/api/fehler/admin1/zaehler", json={"meldung": "x" * 5000}, headers=client.als())
     assert max(len(f["meldung"]) for f in client.get("/api/entwickler/fehler", headers=client.als()).json()) <= 300
+
+
+# ---------- Daumen hoch und „gesehen“ (05.11.2026) ----------
+
+def test_daumen(client):
+    p = client.als(SPIELER1)
+    assert client.put("/api/daumen/admin1/zaehler", json={"an": True}, headers=p).json() == {"an": True, "daumen": 1}
+    assert client.put("/api/daumen/admin1/zaehler", json={"an": True}, headers=p).json()["daumen"] == 1   # doppelt zählt nicht
+    spiele = {s["id"]: s for s in client.get("/api/games", headers=p).json()}
+    assert spiele["admin1/zaehler"]["daumen"] == 1 and spiele["admin1/zaehler"]["meinDaumen"] is True
+    assert {s["id"]: s for s in client.get("/api/games", headers=client.als()).json()}["admin1/zaehler"]["meinDaumen"] is False
+    assert {s["id"]: s for s in client.get("/api/admin/spiele", headers=client.als()).json()}["admin1/zaehler"]["daumen"] == 1
+    # eigenes Spiel, Simulation und ungültige Werte
+    assert client.put("/api/daumen/admin1/zaehler", json={"an": True}, headers=client.als()).status_code == 409
+    assert client.put("/api/daumen/spieler1/snake", json={"an": True}, headers={**client.als(), "X-Ansicht": "spieler"}).status_code == 409
+    assert client.put("/api/daumen/spieler1/snake", json={"an": "ja"}, headers=client.als()).status_code == 422
+    assert client.put("/api/daumen/admin1/zaehler", json={"an": False}, headers=p).json()["daumen"] == 0
+
+
+def test_gesehen_wird_zusammengefuehrt(client):
+    h = client.als()
+    client.put("/api/einstellungen", json={"gesehen": {"admin1/zaehler": "2026-11-05T10:00:00+00:00"}}, headers=h)
+    d = client.put("/api/einstellungen", json={"gesehen": {"spieler1/snake": "2026-11-05T11:00:00+00:00"}}, headers=h).json()
+    assert d["gesehen"] == {"admin1/zaehler": "2026-11-05T10:00:00+00:00", "spieler1/snake": "2026-11-05T11:00:00+00:00"}
+    assert client.put("/api/einstellungen", json={"gesehen": ["x"]}, headers=h).status_code == 422
