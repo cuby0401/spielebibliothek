@@ -152,7 +152,7 @@ def test_ansicht_als_spieler(client, upload):
     client.patch("/api/admin/spiele/spieler1/snake", json={"versteckt": True}, headers=client.als())
     h = {**client.als(), "X-Ansicht": "spieler"}
     me = client.get("/api/me", headers=h).json()
-    assert isinstance(me.pop("sitzungBis"), int)
+    assert isinstance(me.pop("sitzungBis"), int) and me.pop("probe") is False
     assert me == {"player": "admin1", "uploader": False, "admin": False, "ansicht": "spieler", "echterAdmin": True}
     assert "spieler1/snake" not in {s["id"] for s in client.get("/api/games", headers=h).json()}
     r = client.get("/api/admin/uebersicht", headers=h)
