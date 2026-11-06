@@ -117,6 +117,15 @@ def test_benutzer_anlegen_und_entfernen(client, umgebung, upload):
     assert ("DELETE", "/intern/entwickler/spieler2", None) in upload.aufrufe
 
 
+def test_zuletzt_aktiv_auch_ohne_spielstand(client, upload):
+    """Spieler 1 hat nur hochgeladen, Spieler 3 sich nur umgesehen – beide waren aktiv (06.11.2026)."""
+    liste = {b["name"]: b for b in client.get("/api/admin/benutzer", headers=client.als()).json()}
+    assert liste["spieler1"]["zuletzt"] == "2026-11-05T10:00:00+00:00"          # aus Upload-Ereignis
+    client.get("/api/me", headers=client.als(SPIELER1))                          # Anmeldung, jetzt
+    liste = {b["name"]: b for b in client.get("/api/admin/benutzer", headers=client.als()).json()}
+    assert liste["spieler1"]["zuletzt"] > "2026-11-05T10:00:00+00:00"            # Anmeldung ist später
+
+
 def test_admin_spielstand_verlauf_wiederherstellen(client):
     h = client.als(SPIELER1)
     client.put("/api/save/admin1/zaehler/stand", json={"data": {"zahl": 1}}, headers=h)
