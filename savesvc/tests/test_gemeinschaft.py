@@ -123,12 +123,39 @@ def test_neuer_fehler_meldet_sich_beim_entwickler(client):
     assert m["liste"][0]["wichtig"] is True
 
 
-def test_antrag_meldet_sich_bei_admin_und_entwickler(client):
-    client.post("/api/antraege", json={"art": "fehler", "spiel": "spieler1/snake", "text": "Stürzt ab"}, headers=client.als("admin1@example.com"))
-    # admin1 ist Admin → Meldung an admin1; spieler1 ist Besitzer → Meldung an spieler1
-    assert "Neuer Antrag" in client.get("/api/meldungen", headers=client.als()).json()["liste"][0]["text"]
+def test_spiel_antrag_geht_nur_an_entwickler(client):
+    """1.3.0: Antrag zu einem Spiel → nur dessen Entwickler. Der Admin bekommt keine Glocke und keine Zahl."""
+    r = client.post("/api/antraege", json={"art": "fehler", "spiel": "spieler1/snake", "text": "Stürzt ab"}, headers=client.als())
+    assert r.json()["an"] == "spieler1"
+    assert client.get("/api/meldungen", headers=client.als()).json()["liste"] == []                   # admin1 (Admin): nichts
     pm = client.get("/api/meldungen", headers=client.als(SPIELER1)).json()
-    assert pm["wichtigUngelesen"] == 1 and "meldet einen Fehler" in pm["liste"][0]["text"]
+    assert pm["wichtigUngelesen"] == 1 and "Antrag zu" in pm["liste"][0]["text"]
+    assert client.get("/api/admin/uebersicht", headers=client.als()).json()["offeneAntraege"] == 0
+    # Spieler 1 sieht und beantwortet ihn – admin1 bekommt die Antwort in die Glocke
+    liste = client.get("/api/entwickler/antraege", headers=client.als(SPIELER1)).json()
+    assert len(liste) == 1 and liste[0]["zustaendig"] == "spieler1"
+    assert client.patch(f"/api/entwickler/antraege/{liste[0]['id']}", json={"status": "erledigt", "antwort": "Behoben"},
+                        headers=client.als(SPIELER1)).status_code == 200
+    mein = client.get("/api/antraege", headers=client.als()).json()[0]
+    assert mein["status"] == "erledigt" and mein["beantwortet_von"] == "spieler1"
+    assert "(spieler1): Behoben" in client.get("/api/meldungen", headers=client.als()).json()["liste"][0]["text"]
+    # Admin sieht ihn trotzdem (nur zur Info)
+    assert client.get("/api/admin/antraege", headers=client.als()).json()[0]["zustaendig"] == "spieler1"
+
+
+def test_admin_antraege_und_fremde_spiel_antraege(client):
+    # ohne Spiel bzw. Spielstand → Admin (mit Glocke und Zahl)
+    assert client.post("/api/antraege", json={"art": "spielstand", "spiel": "spieler1/snake", "text": "Stand weg"},
+                       headers=client.als(SPIELER1)).json()["an"] == "admin"
+    assert client.post("/api/antraege", json={"art": "wunsch", "text": "Dunkles Design"}, headers=client.als(SPIELER1)).json()["an"] == "admin"
+    assert client.get("/api/admin/uebersicht", headers=client.als()).json()["offeneAntraege"] == 2
+    assert client.get("/api/meldungen", headers=client.als()).json()["wichtigUngelesen"] == 2
+    # Spiel-Antrag zu admin1/zaehler: admin1 ist hier Entwickler → bekommt ihn als Entwickler, aber er zählt nicht im Admin-Panel
+    aid = client.post("/api/antraege", json={"art": "wunsch", "spiel": "admin1/zaehler", "text": "Mehr Zahlen"}, headers=client.als(SPIELER1)).json()["id"]
+    assert client.get("/api/admin/uebersicht", headers=client.als()).json()["offeneAntraege"] == 2
+    # spieler1 darf fremde Spiel-Anträge nicht beantworten
+    assert client.patch(f"/api/entwickler/antraege/{aid}", json={"status": "erledigt"}, headers=client.als(SPIELER1)).status_code == 404
+    assert client.patch(f"/api/entwickler/antraege/{aid}", json={"status": "erledigt"}, headers=client.als()).status_code == 200
 
 
 def test_waechter_meldet_probleme(monkeypatch, umgebung):
