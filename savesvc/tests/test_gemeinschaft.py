@@ -70,6 +70,10 @@ def test_erfolge_und_profil(client, umgebung):
     spielzeit(client, p, 60)
     pr = client.get("/api/profil/spieler1", headers=client.als()).json()
     assert pr["erfolge"] == 1 and pr["sekunden"] == 60 and pr["spiele"][0]["erfolgeGesamt"] == 2 and pr["ich"] is False
+    # 1.4.1: gespielte Spiele mit Entwickler – spieler1 hat admin1/zaehler gespielt, gehört ihm aber nicht
+    eigene = sum(1 for g in client.get("/api/games", headers=p).json() if g["author"] == "spieler1")
+    assert pr["spiele"][0]["author"] == "admin1" and pr["eigene"] == eigene
+    assert client.get("/api/profil/admin1", headers=client.als()).json()["eigene"] >= 1
     assert client.get("/api/profil/niemand", headers=p).status_code == 404
 
 
