@@ -187,3 +187,61 @@ def test_befehle_status_und_zurueck(umgebung, monkeypatch, capsys):
     assert main(["identitaet-zurueck", str(umgebung.db.parent / "backup" / "vor-rueckweg.db")]) == 0
     assert (umgebung.db.parent / "backup" / "vor-rueckweg.db").is_file()
     assert _stand(umgebung.db) == vorher and not identitaet.umgestellt(umgebung.db)
+
+
+# ---------- Schritt 2: nach außen nie eine UUID ----------
+
+def test_keine_uuid_in_antworten(umgebung, rsa_schluessel, token, monkeypatch):
+    """Ruft jeden GET-Endpunkt unter /api/ auf – als Spieler (spieler1) und als Admin (admin1), mit Daten in allen Bereichen.
+    Keine Antwort darf eine Personen-UUID enthalten; überall stehen Handles."""
+    import re as _re
+    from fastapi.testclient import TestClient
+    from savesvc import verwaltung
+    from savesvc.app import erstellen
+    from .conftest import AUD, TEAM, Schluessel
+    from savesvc.config import Einstellungen
+
+    monkeypatch.setattr(verwaltung.UploadDienst, "__call__", lambda self, m, p, b=None: [] if m == "GET" else {"passwort": "x"})
+    e = Einstellungen(team_domain=TEAM, audience=AUD, users_file=umgebung.users, spiele_dir=umgebung.spiele,
+                      db_path=umgebung.db, dev_user=None, identitaet_uuid=True)
+    app = erstellen(e, schluessel_quelle=Schluessel(rsa_schluessel.public_key()))
+    c = TestClient(app)
+    admin1 = {"Cf-Access-Jwt-Assertion": token(), "X-Bibliothek": "1"}
+    spieler1 = {"Cf-Access-Jwt-Assertion": token(email="spieler1@example.com"), "X-Bibliothek": "1"}
+    assert identitaet.umgestellt(umgebung.db)
+
+    # Daten in allen Bereichen: Spielstände, Scores, Daumen, Anfragen, Meldungen, Notizen, Simulation
+    c.get("/api/me", headers=admin1); c.get("/api/me", headers=spieler1)
+    c.put("/api/save/admin1/zaehler/stand", json={"data": {"level": 3}}, headers=spieler1)
+    c.put("/api/save/admin1/zaehler/stand", json={"data": {"level": 4}}, headers=spieler1)
+    c.post("/api/score/admin1/zaehler", json={"score": 10}, headers=spieler1)
+    c.post("/api/score/admin1/zaehler", json={"score": 12}, headers=admin1)
+    c.put("/api/daumen/admin1/zaehler", json={"an": True}, headers=spieler1)
+    a = c.post("/api/antraege", json={"art": "fehler", "spiel": "admin1/zaehler", "text": "Geht nicht richtig"}, headers=spieler1).json()
+    c.patch(f"/api/antraege/{a.get('id', 1)}", json={"status": "erledigt", "antwort": "behoben"}, headers=admin1)
+    c.post("/api/admin/personen/spieler1/notizen", json={"text": "Notiz"}, headers=admin1)
+    c.post("/api/admin/personen/spieler1/verwarnen", json={"grund": "Test der Glocke"}, headers=admin1)
+    c.post("/api/admin/personen/spieler1/verwarnung-aufheben", headers=admin1)
+    c.put("/api/save/admin1/zaehler/stand", json={"data": 1}, headers={**admin1, "X-Ansicht": "spieler"})
+
+    werte = {"user": "admin1", "game": "zaehler", "name": "spieler1", "key": "stand", "rolle": "spieler", "email": "spieler1@example.com"}
+    gefunden, geprueft = [], 0
+    for route in app.routes:
+        pfad = getattr(route, "path", "")
+        if "GET" not in getattr(route, "methods", set()) or not pfad.startswith("/api/"):
+            continue
+        teile = _re.findall(r"{(\w+)}", pfad)
+        url = pfad
+        for t in teile:
+            url = url.replace("{" + t + "}", werte.get(t, "1"))
+        for wer, h in (("spieler1", spieler1), ("admin1", admin1)):
+            r = c.get(url, headers=h)
+            geprueft += 1
+            if identitaet.UUID_IN_TEXT.search(r.text):
+                gefunden.append(f"{wer} {url} → {r.status_code}: {identitaet.UUID_IN_TEXT.search(r.text).group(0)}")
+    assert geprueft > 60
+    assert not gefunden, "UUID nach außen:\n" + "\n".join(gefunden)
+    # … und die Namen stimmen: Handles statt UUIDs
+    assert c.get("/api/me", headers=spieler1).json()["player"] == "spieler1"
+    assert [x["player"] for x in c.get("/api/leaderboard/admin1/zaehler", headers=spieler1).json()["entries"]] == ["admin1", "spieler1"]
+    assert c.get("/api/profil/spieler1", headers=admin1).json()["name"] == "spieler1"
