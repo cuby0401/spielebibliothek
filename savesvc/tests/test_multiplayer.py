@@ -100,10 +100,11 @@ def test_kein_multiplayer_fremde_herkunft_unbekannter_raum(mp):
 def test_rauswerfen_und_voller_raum(mp):
     with mp.verbinden(neu=1) as a:
         code = naechste(a, "raum")["raum"]["code"]
-        with mp.verbinden("spieler1@example.com", raum=code) as b, mp.verbinden("spieler3@example.com", raum=code) as c:
+        with mp.verbinden("spieler1@example.com", raum=code) as b:
+            naechste(b, "raum")                            # erst spieler1 ganz drin, dann spieler3 (sonst zufällige Reihenfolge)
+            c = mp.verbinden("spieler3@example.com", raum=code).__enter__()
             rc = naechste(c, "raum")["raum"]
             assert rc["zuschauer"] is True                 # max 2 Spieler → spieler3 schaut zu
-            naechste(b, "raum")
             b.send_text(json.dumps({"t": "rauswerfen", "wer": "spieler3"}))
             assert naechste(b, "fehler")["text"].startswith("Rauswerfen darf nur der Host")
             a.send_text(json.dumps({"t": "rauswerfen", "wer": "spieler3"}))
