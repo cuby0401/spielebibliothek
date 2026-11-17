@@ -181,3 +181,9 @@ def test_host_verliert_verbindung_nach_gnadenfrist_neuer_host(mp, monkeypatch):
             with mp.verbinden("spieler1@example.com", raum=code) as a2:
                 raum = naechste(a2, "raum")["raum"]
                 assert raum["host"] == "admin1" and raum["ich"] == "spieler1"
+
+
+def test_mitspieler_zum_einladen(mp):
+    mp.get("/api/me", headers=mp.als("spieler1@example.com"))     # eingeladen → aktiv bei der ersten Anmeldung
+    liste = mp.get("/api/mp/mitspieler", headers=mp.als()).json()
+    assert [x["id"] for x in liste] == ["spieler3", "max", "spieler1"]      # ohne einen selbst
