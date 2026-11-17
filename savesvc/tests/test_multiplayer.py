@@ -1,0 +1,183 @@
+"""Multiplayer (Zentrale 1.6.0, E88): Räume, Nachrichten, Host-Wechsel mit Spielstand, Rauswerfen, Einladen."""
+
+import json
+
+import pytest
+from starlette.websockets import WebSocketDisconnect
+
+HERKUNFT = "http://testserver"
+
+
+@pytest.fixture
+def mp(umgebung, request):
+    for ordner, meta in [("vier", {"title": "Vier", "multiplayer": {"min": 2, "max": 2}}),
+                         ("solo", {"title": "Solo"})]:
+        o = umgebung.spiele / "admin1" / ordner
+        o.mkdir(parents=True)
+        (o / "index.html").write_text("<!doctype html>")
+        (o / "game.json").write_text(json.dumps(meta))
+    entwurf = umgebung.spiele / "admin1" / "vier~entwurf"
+    entwurf.mkdir()
+    (entwurf / "index.html").write_text("<!doctype html>")
+    (entwurf / "game.json").write_text(json.dumps({"multiplayer": True}))
+    umgebung.users.write_text(umgebung.users.read_text() + "spieler3@example.com: spieler3\nmax@example.com: max\n")
+    c = request.getfixturevalue("client")
+
+    def verbinden(email="admin1@example.com", pfad="admin1/vier", herkunft=HERKUNFT, **q):
+        kopf = {"Cf-Access-Jwt-Assertion": c.als(email)["Cf-Access-Jwt-Assertion"]}
+        if herkunft:
+            kopf["origin"] = herkunft
+        abfrage = "&".join(f"{k}={v}" for k, v in q.items())
+        return c.websocket_connect(f"/api/mp/{pfad}" + (f"?{abfrage}" if abfrage else ""), headers=kopf)
+    c.verbinden = verbinden
+    return c
+
+
+def naechste(ws, art):
+    for _ in range(20):
+        n = ws.receive_json()
+        if n.get("t") == art:
+            return n
+    raise AssertionError(f"keine Nachricht {art}")
+
+
+def geschlossen(ws) -> int:
+    with pytest.raises(WebSocketDisconnect) as f:
+        for _ in range(20):
+            ws.receive_json()
+    return f.value.code
+
+
+def test_raum_erstellen_beitreten_und_nachrichten(mp):
+    with mp.verbinden(neu=1) as a:
+        st = naechste(a, "stand")
+        assert st["daten"] is None                        # neuer Raum, noch kein Spielstand
+        raum = naechste(a, "raum")["raum"]
+        assert len(raum["code"]) == 4 and raum["host"] == raum["ich"] == "admin1" and raum["max"] == 2
+        with mp.verbinden("spieler1@example.com", raum=raum["code"].lower()) as b:
+            rb = naechste(b, "raum")["raum"]
+            assert rb["ich"] == "spieler1" and rb["host"] == "admin1" and [s["id"] for s in rb["spieler"]] == ["admin1", "spieler1"]
+            assert naechste(a, "raum")["raum"]["spieler"][1]["name"] == "spieler1"
+            b.send_text(json.dumps({"t": "an", "an": "host", "daten": {"zug": 3}}))
+            assert naechste(a, "nachricht") == {"t": "nachricht", "von": "spieler1", "daten": {"zug": 3}}
+            a.send_text(json.dumps({"t": "an", "an": "spieler1", "daten": {"hand": [1, 2]}}))
+            assert naechste(b, "nachricht")["daten"] == {"hand": [1, 2]}
+            a.send_text(json.dumps({"t": "an", "an": "alle", "daten": "hallo"}))
+            assert naechste(b, "nachricht")["daten"] == "hallo"
+            b.send_text("ping")
+            assert b.receive_text() == "pong"
+
+
+def test_host_geht_neuer_host_bekommt_den_stand(mp):
+    with mp.verbinden(neu=1) as a:
+        code = naechste(a, "raum")["raum"]["code"]
+        with mp.verbinden("spieler1@example.com", raum=code) as b:
+            naechste(b, "raum")
+            b.send_text(json.dumps({"t": "stand", "daten": {"x": 1}}))
+            assert naechste(b, "fehler")["text"].startswith("Nur der Host")
+            a.send_text(json.dumps({"t": "stand", "daten": {"runde": 7}}))
+            a.send_text(json.dumps({"t": "verlassen"}))
+            assert naechste(b, "stand")["daten"] == {"runde": 7}
+            assert naechste(b, "raum")["raum"]["host"] == "spieler1"
+
+
+def test_kein_multiplayer_fremde_herkunft_unbekannter_raum(mp):
+    with mp.verbinden(pfad="admin1/solo", neu=1) as w:
+        assert geschlossen(w) == 4004
+    with mp.verbinden(herkunft="https://boese.example", neu=1) as w:
+        assert geschlossen(w) == 4003
+    with mp.verbinden(herkunft=None, neu=1) as w:
+        assert geschlossen(w) == 4003
+    with mp.verbinden(raum="ABCD") as w:
+        assert geschlossen(w) == 4404
+    with mp.verbinden("fremd@example.com", neu=1) as w:
+        assert geschlossen(w) == 4403
+    # Entwurf eines anderen: gibt es für spieler1 nicht
+    with mp.verbinden("spieler1@example.com", pfad="admin1/vier~entwurf", neu=1) as w:
+        assert geschlossen(w) == 4404
+
+
+def test_rauswerfen_und_voller_raum(mp):
+    with mp.verbinden(neu=1) as a:
+        code = naechste(a, "raum")["raum"]["code"]
+        with mp.verbinden("spieler1@example.com", raum=code) as b, mp.verbinden("spieler3@example.com", raum=code) as c:
+            rc = naechste(c, "raum")["raum"]
+            assert rc["zuschauer"] is True                 # max 2 Spieler → spieler3 schaut zu
+            naechste(b, "raum")
+            b.send_text(json.dumps({"t": "rauswerfen", "wer": "spieler3"}))
+            assert naechste(b, "fehler")["text"].startswith("Rauswerfen darf nur der Host")
+            a.send_text(json.dumps({"t": "rauswerfen", "wer": "spieler3"}))
+            assert geschlossen(c) == 4001
+        with mp.verbinden("spieler3@example.com", raum=code) as c2:
+            assert geschlossen(c2) == 4001
+
+
+def test_zweiter_tab_uebernimmt_den_platz(mp):
+    with mp.verbinden(neu=1) as a:
+        code = naechste(a, "raum")["raum"]["code"]
+        with mp.verbinden("spieler1@example.com", raum=code) as b1:
+            naechste(b1, "raum")
+            with mp.verbinden("spieler1@example.com", raum=code) as b2:
+                assert len(naechste(b2, "raum")["raum"]["spieler"]) == 2
+                assert geschlossen(b1) == 4000
+
+
+def test_entwurf_zwei_tabs_derselben_person(mp):
+    with mp.verbinden(pfad="admin1/vier~entwurf", neu=1, tab="tab-eins") as a:
+        code = naechste(a, "raum")["raum"]["code"]
+        with mp.verbinden(pfad="admin1/vier~entwurf", raum=code, tab="tab-zwei") as b:
+            raum = naechste(b, "raum")["raum"]
+            assert [s["id"] for s in raum["spieler"]] == ["admin1", "admin1-2"] and raum["entwurf"] is True
+
+
+def test_zu_grosse_nachricht(mp):
+    with mp.verbinden(neu=1) as a:
+        naechste(a, "raum")
+        a.send_text(json.dumps({"t": "an", "daten": "x" * (70 * 1024)}))
+        assert geschlossen(a) == 4009
+
+
+def test_offene_raeume_und_einladen(mp, pid):
+    with mp.verbinden(neu=1) as a:
+        code = naechste(a, "raum")["raum"]["code"]
+        r = mp.get("/api/mp/admin1/vier/raeume", headers=mp.als("spieler1@example.com"))
+        assert r.status_code == 200
+        assert r.json()["raeume"][0]["code"] == code and r.json()["max"] == 2
+        a.send_text(json.dumps({"t": "offen", "an": False}))
+        naechste(a, "raum")
+        assert mp.get("/api/mp/admin1/vier/raeume", headers=mp.als("spieler1@example.com")).json()["raeume"] == []
+        # Einladen über die Glocke – nur wer im Raum ist
+        r = mp.post("/api/mp/admin1/vier/einladen", headers=mp.als("spieler1@example.com"), json={"code": code, "an": ["spieler3"]})
+        assert r.status_code == 404
+        r = mp.post("/api/mp/admin1/vier/einladen", headers=mp.als(), json={"code": code, "an": ["spieler1", "spieler3"]})
+        assert r.status_code == 200 and r.json() == {"eingeladen": 2}
+        glocke = mp.get("/api/meldungen", headers=mp.als("spieler1@example.com")).json()["liste"]
+        assert glocke[0]["link"] == f"#/spiel/admin1/vier?raum={code}" and "lädt dich zu „Vier“ ein" in glocke[0]["text"]
+        r = mp.post("/api/mp/admin1/vier/einladen", headers=mp.als(), json={"code": code, "an": ["niemand-da"]})
+        assert r.status_code == 404
+    assert mp.get("/api/mp/admin1/solo/raeume", headers=mp.als()).status_code == 404
+
+
+def test_spieleliste_zeigt_multiplayer(mp):
+    spiele = {s["id"]: s for s in mp.get("/api/games", headers=mp.als()).json()}
+    assert spiele["admin1/vier"]["multiplayer"] == {"min": 2, "max": 2}
+    assert spiele["admin1/solo"]["multiplayer"] is None
+
+
+def test_host_verliert_verbindung_nach_gnadenfrist_neuer_host(mp, monkeypatch):
+    from savesvc import multiplayer
+    monkeypatch.setattr(multiplayer, "HOST_GNADE", 0.05)
+    with mp.verbinden("spieler1@example.com", neu=1) as a:
+        code = naechste(a, "raum")["raum"]["code"]
+        a.send_text(json.dumps({"t": "stand", "daten": [1, 2, 3]}))
+        with mp.verbinden(raum=code) as b:
+            naechste(b, "raum")
+            a.close()
+            raum = naechste(b, "raum")["raum"]        # spieler1 getrennt, noch Host (Gnadenfrist)
+            assert raum["host"] == "spieler1" and raum["spieler"][0]["verbunden"] is False
+            assert naechste(b, "stand")["daten"] == [1, 2, 3]
+            assert naechste(b, "raum")["raum"]["host"] == "admin1"
+            # spieler1 kommt zurück: wieder dabei, aber nicht mehr Host
+            with mp.verbinden("spieler1@example.com", raum=code) as a2:
+                raum = naechste(a2, "raum")["raum"]
+                assert raum["host"] == "admin1" and raum["ich"] == "spieler1"
