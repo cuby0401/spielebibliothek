@@ -258,7 +258,7 @@ function werkzeugleiste(sichtbar) {
 	// Gruppe (1.6.2): zusammen mehrere Multiplayer-Spiele hintereinander – wer schon in einer ist, kommt zurück hinein
 	const g = Bridge.gruppe.raum;
 	const gruppe = UI.knopf({ art: "standard", ikon: "personen", text: g ? `Gruppe ${g.code}` : "Zusammen spielen", id: "gruppe-gruenden",
-		href: g ? `#/gruppe/${g.code}` : "#/gruppe/neu" });
+		href: g ? `#/gruppe/${g.code}` : "#/zusammen" });
 	return UI.stapel([UI.leiste([such, UI.leiste([gruppe, sort])], { verteilt: true }), alleTags.length ? tags : null], { abstand: "s" });
 }
 
@@ -345,7 +345,7 @@ function spielansichtBauen() {
 	const version = UI.marke({ text: "v", onclick: () => {} });
 	version.id = "version-knopf"; version.hidden = true; version.title = "Versionsverlauf anzeigen";
 	const vollbild = UI.knopf({ art: "standard", text: "Vollbild", ikon: "vollbild", id: "vollbild", onclick: () => {
-		const r = el("rahmen"); if (r.requestFullscreen) r.requestFullscreen().catch(() => {});
+		el("buehne").vollbild(true);   // iPhone: Ersatz-Vollbild (1.6.4)
 	} });
 	const season = UI.auswahl({ id: "bl-season", label: "Season", optionen: [], onchange: (w) => {
 		const spiel = spiele.find((s) => s.id === aktuellesSpiel);
@@ -552,6 +552,16 @@ async function zeigeSpiel(id, entwurfSpiel, eigenerOrdner = null, raumCode = nul
 		location.hash = "#/";
 		return;
 	}
+	// Eine Maske (1.6.4): Multiplayer-Spiele gehen über „Zusammen spielen“ (Selbst hosten oder Beitreten), das Spiel ist vorgewählt.
+	// Wer schon in einer Gruppe ist, kommt in die Gruppe; als Host wird das Spiel dort gleich vorgewählt. Entwürfe behalten die Lobby.
+	if (spiel.multiplayer && !entwurfSpiel && !raumCode) {
+		const g = Bridge.gruppe.raum;
+		if (g) {
+			if (g.host === g.ich && !g.aktuell) Bridge.gruppe.senden({ t: "waehlen", spiel: spiel.id });
+			location.replace(`#/gruppe/${g.code}`);
+		} else location.replace(`#/zusammen?spiel=${encodeURIComponent(spiel.id)}`);
+		return;
+	}
 	const eh = el("entwurf-hinweis");
 	eh.hidden = !entwurfSpiel && !spiel.offline;
 	if (!entwurfSpiel && spiel.offline) {
@@ -614,14 +624,17 @@ async function zeigeEntwurf(user, ordner) {
 }
 
 function route() {
+	if (el("buehne")) el("buehne").vollbild(false);   // Vollbild endet beim Verlassen des Spiels
 	const vorher = bisherigeRoute;
 	bisherigeRoute = location.hash;
 	const ent = location.hash.match(/^#\/entwurf\/([a-z0-9][a-z0-9_-]*)\/([A-Za-z0-9][A-Za-z0-9._-]*)$/);
 	if (ent) { letzteRoute = location.hash; return zeigeEntwurf(ent[1], ent[2]); }
 	const m = location.hash.match(/^#\/spiel\/([^?]+)(?:\?raum=([A-Za-z]{4}))?$/);
 	if (m && ID_MUSTER.test(m[1])) { letzteRoute = location.hash; return zeigeSpiel(m[1], null, null, m[2] ? m[2].toUpperCase() : null); }
-	const gr = location.hash.match(/^#\/gruppe\/(neu|[A-Za-z]{4})$/);
-	if (gr) { gruppeCode = gr[1] === "neu" ? null : gr[1].toUpperCase(); return zeigeSeite("gruppe"); }
+	const gr = location.hash.match(/^#\/gruppe\/(neu|[A-Za-z]{4})(?:\?spiel=([^&]+))?$/);
+	if (gr) { gruppeCode = gr[1] === "neu" ? null : gr[1].toUpperCase(); gruppeNeuSpiel = gr[2] ? decodeURIComponent(gr[2]) : null; return zeigeSeite("gruppe"); }
+	const zu = location.hash.match(/^#\/zusammen(?:\?spiel=([^&]+))?$/);
+	if (zu) { zusammenSpiel = zu[1] ? decodeURIComponent(zu[1]) : null; return zeigeSeite("zusammen"); }
 	if (location.hash === "#/anmeldungen") { location.replace("#/sicherheit"); return; }   // alte Links (vor 1.4.0)
 	const pr = location.hash.match(/^#\/profil(?:\/([a-z0-9][a-z0-9_~-]*))?$/);
 	if (pr) { profilName = pr[1] ? decodeURIComponent(pr[1]) : (ich.ansicht ? `${ich.player}~${ich.ansicht}` : ich.player); return zeigeSeite("profil"); }
@@ -754,6 +767,13 @@ function mpKarteZeigen(spiel, r) {
 		senden: (n) => Bridge.mp.senden(n), link,
 		einladen: r.entwurf ? null : () => mpEinladen(spiel, r),
 		gruppe: r.gruppe ? UI.knopf({ art: "standard", groesse: "s", ikon: "personen", text: "Zurück zur Gruppe", id: "mp-gruppe-zurueck", href: `#/gruppe/${r.gruppe}` }) : null,
+		// „Nochmal“ (1.6.4): frischer Raum für dasselbe Spiel, alle aus der Gruppe wechseln mit
+		nochmal: r.gruppe && r.host === r.ich && Bridge.gruppe.raum && Bridge.gruppe.raum.code === r.gruppe && Bridge.gruppe.raum.host === Bridge.gruppe.raum.ich
+			? UI.knopf({ art: "standard", groesse: "s", ikon: "aktualisieren", text: "Neue Runde", id: "mp-nochmal", onclick: async () => {
+				if (await UI.bestaetigen({ titel: "Neue Runde starten?", text: "Die laufende Partie endet für alle, dann geht es mit denselben Leuten von vorn los.", ja: "Neue Runde" })) {
+					Bridge.gruppe.senden({ t: "spiel", spiel: spiel.id });
+				}
+			} }) : null,
 		offenSchalter: !r.gruppe,
 		verlassenText: "Raum verlassen", verlassenId: "mp-verlassen",
 	}));
@@ -781,7 +801,8 @@ function mpRaumInhalt(r, o) {
 				}
 			} }),
 		].filter(Boolean) : undefined;
-		const status = [s.host && "Host", s.zuschauer && "schaut zu", !s.verbunden && "Verbindung weg"].filter(Boolean).join(" · ") || "spielt mit";
+		const bereit = r.art === "gruppe" && r.gewaehlt && !r.aktuell && !s.host && s.verbunden && !s.zuschauer ? (s.bereit ? "bereit" : "noch nicht bereit") : null;
+		const status = [s.host && "Host", s.zuschauer && "schaut zu", !s.verbunden && "Verbindung weg", bereit].filter(Boolean).join(" · ") || (r.art === "gruppe" ? "dabei" : "spielt mit");
 		return { avatar: { name: s.name, groesse: "s" }, titel: s.name + (s.id === r.ich ? " (du)" : ""), text: status, aktionen };
 	});
 	const verbindung = UI.hinweis({ art: "warnung", text: "Verbindung verloren – verbinde neu …" });
@@ -800,26 +821,99 @@ function mpRaumInhalt(r, o) {
 			UI.knopf({ art: "standard", groesse: "s", ikon: "extern", text: "Link kopieren", id: r.art === "gruppe" ? "gruppe-link" : null,
 				onclick: () => kopieren(o.link, "Einladungslink kopiert.") }),
 			o.einladen ? UI.knopf({ art: "standard", groesse: "s", ikon: "glocke", text: "Einladen", id: r.art === "gruppe" ? "gruppe-einladen" : "mp-einladen-knopf", onclick: o.einladen }) : null,
+			o.qr ? UI.knopf({ art: "standard", groesse: "s", ikon: "raster", text: "QR-Code", id: "gruppe-qr", onclick: o.qr }) : null,
 			botMenue,
 		].filter(Boolean)),
 		UI.liste(spielerZeilen, { ohneRahmen: true, label: r.art === "gruppe" ? "Mitglieder der Gruppe" : "Spieler im Raum" }),
 		// Spiel ohne eigene Bots (1.6.2): sagen, warum es keinen Knopf „Bot hinzufügen“ gibt
 		!stufen.length ? UI.text("Für dieses Spiel gibt es noch keine Bots.", { art: "leise", id: "mp-keine-bots" }) : null,
-		istHost && o.offenSchalter ? UI.schalter({ label: "Bei „Offene Räume“ zeigen", hinweis: "Sonst kommt nur rein, wer den Code oder Link hat.", an: r.offen,
+		istHost && o.offenSchalter ? UI.schalter({ label: o.offenLabel || "Bei „Offene Räume“ zeigen", hinweis: "Sonst kommt nur rein, wer den Code oder Link hat.", an: r.offen,
 			onwechsel: (an) => o.senden({ t: "offen", an }) }) : null,
-		UI.leiste([o.gruppe || null,
+		UI.leiste([o.nochmal || null, o.gruppe || null,
 			UI.knopf({ art: "standard", groesse: "s", ikon: "abmelden", text: o.verlassenText, id: o.verlassenId, onclick: () => o.senden({ t: "verlassen" }) })].filter(Boolean)),
 	].filter(Boolean));
 }
 
-// ---------- Gruppen (1.6.2) ----------
-// Eine Gruppe ist ein Raum ohne Spiel: Link #/gruppe/CODE. Der Host sucht ein Multiplayer-Spiel aus, alle (und die Bots der
-// Gruppe) landen automatisch in einem Raum dafür. Die Gruppe bleibt verbunden, solange man in der Bibliothek ist.
+// ---------- Zusammen spielen: eine Maske (1.6.4) ----------
+// Kachel eines Multiplayer-Spiels und „Zusammen spielen“ führen hierher: Selbst hosten (Gruppe gründen, Spiel vorgewählt)
+// oder Beitreten (Code oder offene Gruppe). Die Liste der offenen Gruppen frischt sich alle 3 s selbst auf.
+let zusammenSpiel = null;   // Spiel-ID aus #/zusammen?spiel=…
+let zusammenTimer = null;
+
+function zusammenStoppen() { clearInterval(zusammenTimer); zusammenTimer = null; }
+
+const spielBild = (sp) => sp.vorschau || (sp.thumbnail ? spielPfad(sp.id) + sp.thumbnail.split("/").map(encodeURIComponent).join("/") : null);
+
+async function offeneGruppenLaden(ziel, sp) {
+	let d;
+	try { d = await Bridge.json("GET", "/api/mp/gruppen"); } catch { return; }
+	if (!ziel.isConnected) { zusammenStoppen(); return; }
+	const passt = (g) => !!(sp && g.gewaehlt && g.gewaehlt.spiel === sp.id);
+	const liste = d.gruppen.slice().sort((x, y) => passt(y) - passt(x));
+	ziel.replaceChildren(liste.length
+		? UI.liste(liste.map((g) => ({ ikon: "personen", titel: `Gruppe ${g.code}` + (g.host ? ` von ${g.host}` : ""),
+			text: [`${g.mitglieder} dabei`, g.laeuft ? `spielt gerade „${g.laeuft}“` : g.gewaehlt ? `„${g.gewaehlt.titel}“ gewählt` : "noch kein Spiel gewählt"].join(" · "),
+			rechts: g.voll ? "voll" : passt(g) ? "dieses Spiel" : undefined,
+			onclick: g.voll ? null : () => { location.hash = `#/gruppe/${g.code}`; } })), { label: "Offene Gruppen", id: "zusammen-liste" })
+		: UI.leer({ klein: true, ikon: "personen", titel: "Gerade keine offenen Gruppen", text: "Sobald jemand eine gründet, steht sie hier – die Liste frischt sich selbst auf." }));
+}
+
+seiten.zusammen = async (ziel) => {
+	zusammenStoppen();
+	const sp = zusammenSpiel ? spiele.find((x) => x.id === zusammenSpiel && x.complete && x.multiplayer) : null;
+	const da = Bridge.gruppe.raum;
+	const feld = UI.feld({ label: "Code der Gruppe", platzhalter: "z. B. KXRT", max: 4 });
+	const beitreten = () => {
+		const c = (feld.wert || "").trim().toUpperCase();
+		if (!/^[A-Z]{4}$/.test(c)) { feld.fehlerSetzen("Der Code hat vier Buchstaben."); return; }
+		location.hash = `#/gruppe/${c}`;
+	};
+	feld.eingabe.addEventListener("keydown", (ev) => { if (ev.key === "Enter") beitreten(); });
+	const liste = UI.h("div", { id: "zusammen-gruppen" }, UI.laden({ art: "skelett", zeilen: 2 }));
+	const hosten = UI.karte({ id: "zusammen-hosten", titel: "Selbst hosten",
+		untertitel: sp ? `Du gründest eine Gruppe mit „${sp.title}“. Ein anderes Spiel kannst du danach noch wählen.` : "Du gründest eine Gruppe und suchst das Spiel aus.",
+		inhalt: UI.stapel([
+			UI.text("Du bekommst einen Code, einen Link und einen QR-Code für die anderen. Bots kannst du auch dazusetzen."),
+			UI.knopf({ art: "primaer", ikon: "plus", text: "Gruppe gründen", id: "zusammen-gruenden",
+				href: "#/gruppe/neu" + (sp ? "?spiel=" + encodeURIComponent(sp.id) : "") }),
+		]) });
+	const beitretenKarte = UI.karte({ id: "zusammen-beitreten", titel: "Beitreten", untertitel: "Mit dem Code oder bei einer offenen Gruppe.",
+		inhalt: UI.stapel([
+			UI.leiste([feld, UI.knopf({ art: "standard", text: "Beitreten", id: "zusammen-code-beitreten", onclick: beitreten })]),
+			UI.abschnitt({ titel: "Offene Gruppen", aktionen: [UI.knopf({ art: "leise", groesse: "s", nurIkon: true, ikon: "aktualisieren", label: "Aktualisieren",
+				onclick: () => offeneGruppenLaden(liste, sp) })], inhalt: liste }),
+		], { abstand: "l" }) });
+	const hinweis = da ? UI.hinweis({ art: "akzent", titel: `Du bist in Gruppe ${da.code}`, text: "Eine neue Gruppe gründest oder einer anderen beitrittst du, wenn du diese verlassen hast.",
+		aktion: UI.knopf({ art: "primaer", groesse: "s", ikon: "personen", text: "Zur Gruppe", href: `#/gruppe/${da.code}` }) }) : null;
+	ziel.append(UI.seite({ id: "zusammen-seite", titel: "Zusammen spielen", zurueck: { text: "Übersicht", href: "#/" },
+		untertitel: sp ? `${sp.title} · ${mpSpielerText(sp.multiplayer)}${(sp.multiplayer.bots || []).length ? " · auch mit Bots" : " · noch keine Bots"}` : "Selbst hosten oder bei anderen mitspielen.",
+		inhalt: UI.stapel([hinweis, UI.raster([hosten, beitretenKarte], { art: "karten" })].filter(Boolean), { abstand: "l" }) }));
+	offeneGruppenLaden(liste, sp);
+	zusammenTimer = setInterval(() => { if (document.visibilityState === "visible") offeneGruppenLaden(liste, sp); }, 3000);
+};
+
+// ---------- Gruppen (1.6.2, seit 1.6.4 die eine Maske) ----------
+// Eine Gruppe ist ein Raum ohne Spiel: Link #/gruppe/CODE. Der Host wählt ein Spiel vor, alle sagen „Bereit“, der Host startet –
+// dann landen alle (und die Bots der Gruppe) automatisch in einem Raum dafür. Die Gruppe bleibt verbunden, solange man in der Bibliothek ist.
 let gruppeCode = null;          // Code aus der Adresse (null = neue Gruppe gründen)
+let gruppeNeuSpiel = null;      // #/gruppe/neu?spiel=…: Spiel gleich vorwählen (1.6.4)
 let gruppeSpielGesehen = null;  // Code des zuletzt gesehenen Spiel-Raums der Gruppe – neuer Code → alle wechseln hinein
+let gruppeLeute = null;         // id → Name der Mitglieder beim letzten Stand (für „… ist beigetreten“)
+
+function gruppeMeldungen(r) {
+	// Wer kurz die Verbindung verliert, bleibt in der Liste („Verbindung weg“) – das ist kein Verlassen und beim Zurückkommen kein Beitritt
+	const jetzt = new Map(r.spieler.filter((s) => s.id !== r.ich).map((s) => [s.id, s.name]));
+	if (gruppeLeute) {
+		for (const [id, name] of jetzt) if (!gruppeLeute.has(id)) meldung(`${name} ist ${id.startsWith("bot~") ? "dabei" : "beigetreten"}.`);
+		for (const [id, name] of gruppeLeute) if (!jetzt.has(id)) meldung(`${name} hat die Gruppe verlassen.`);
+	}
+	gruppeLeute = jetzt;
+}
 
 function gruppeVerbinden(wie) {
+	gruppeLeute = null;
 	Bridge.gruppe.beiRaum = (r) => {
+		gruppeMeldungen(r);
 		if (r.aktuell && r.aktuell.code !== gruppeSpielGesehen) {
 			const erstes = gruppeSpielGesehen === null && !wie.neu && location.hash.startsWith("#/spiel/");
 			gruppeSpielGesehen = r.aktuell.code;
@@ -827,35 +921,70 @@ function gruppeVerbinden(wie) {
 			// Wer schon im Spiel der Gruppe ist (z. B. nach Neu laden), bleibt; sonst geht es ins neue Spiel
 			if (!erstes && location.hash !== ziel) { meldung(`Weiter geht's mit „${r.aktuell.titel}“.`, "erfolg"); location.hash = ziel; return; }
 		}
-		if (!r.aktuell) gruppeSpielGesehen = null;
+		if (!r.aktuell && gruppeSpielGesehen) {
+			// Host hat das Spiel beendet: wer noch in dessen Raum ist, kommt zurück in die Gruppe (1.6.4)
+			const imRaum = location.hash.endsWith(`?raum=${gruppeSpielGesehen}`);
+			gruppeSpielGesehen = null;
+			if (imRaum) { meldung("Der Host hat das Spiel beendet."); location.hash = `#/gruppe/${r.code}`; return; }
+		}
 		if (location.hash.startsWith("#/gruppe/") && el("gruppe-seite")) gruppeZeigen(r);
 	};
 	Bridge.gruppe.beiVerbindung = (ok) => { const h = el("gruppe-verbindung"); if (h) h.hidden = ok; };
 	Bridge.gruppe.beiFehler = (text) => meldung(text, "fehler");
 	Bridge.gruppe.beiEnde = (code, text) => {
 		gruppeSpielGesehen = null;
+		gruppeLeute = null;
 		if (code !== 1000 && text) meldung(text, "fehler");
-		if (location.hash.startsWith("#/gruppe/")) location.hash = "#/";
+		if (location.hash.startsWith("#/gruppe/")) location.hash = code === 1000 ? "#/" : "#/zusammen";   // selbst verlassen → Übersicht
 	};
 	return Bridge.gruppe.verbinden(wie);
 }
 
 seiten.gruppe = async (ziel) => {
-	ziel.append(UI.seite({ id: "gruppe-seite", titel: "Gruppe", untertitel: "Zusammen spielen: Link schicken, der Host sucht das Spiel aus.",
+	ziel.append(UI.seite({ id: "gruppe-seite", titel: "Gruppe", untertitel: "Zusammen spielen: Link schicken, Spiel aussuchen, alle sagen „Bereit“, los geht's.",
+		zurueck: { text: "Übersicht", href: "#/" },
 		inhalt: UI.h("div", { id: "gruppe-inhalt" }, UI.laden({ label: "Gruppe wird geöffnet …" })) }));
 	const da = Bridge.gruppe.raum;
-	if (da && (gruppeCode === null ? false : da.code === gruppeCode)) { gruppeZeigen(da); return; }
-	if (gruppeCode === null && da) { history.replaceState(null, "", `#/gruppe/${da.code}`); gruppeCode = da.code; gruppeZeigen(da); return; }
+	const vorwahl = gruppeNeuSpiel;
+	gruppeNeuSpiel = null;
+	if (da && (gruppeCode === null || da.code === gruppeCode)) {
+		// Schon in der Gruppe (auch bei „Gruppe gründen“): dorthin, als Host das Spiel aus der Kachel vorwählen
+		if (vorwahl && da.host === da.ich && !da.aktuell) Bridge.gruppe.senden({ t: "waehlen", spiel: vorwahl });
+		if (gruppeCode === null) { history.replaceState(null, "", `#/gruppe/${da.code}`); gruppeCode = da.code; }
+		gruppeZeigen(da);
+		return;
+	}
+	if (da) Bridge.gruppe.senden({ t: "verlassen" });   // andere Gruppe per Link geöffnet: die alte richtig verlassen
 	try {
-		const r = await gruppeVerbinden(gruppeCode === null ? { neu: true } : { code: gruppeCode });
+		const r = await gruppeVerbinden(gruppeCode === null ? { neu: true, spiel: vorwahl } : { code: gruppeCode });
 		gruppeCode = r.code;
 		history.replaceState(null, "", `#/gruppe/${r.code}`);
-		gruppeZeigen(r);
+		gruppeZeigen(Bridge.gruppe.raum || r);
 	} catch (e) {
 		el("gruppe-inhalt").replaceChildren(UI.leer({ ikon: "personen", titel: "Gruppe nicht gefunden", text: e.message,
-			aktion: UI.knopf({ art: "primaer", text: "Neue Gruppe gründen", href: "#/gruppe/neu" }) }));
+			aktion: UI.knopf({ art: "primaer", text: "Zusammen spielen", href: "#/zusammen" }) }));
 	}
 };
+
+function gruppeQr(code) {
+	let api;
+	api = UI.dialog({ id: "gruppe-qr-dialog", titel: `Gruppe ${code}`, text: "Mit der Kamera des Handys scannen – der Link führt direkt in die Gruppe.",
+		inhalt: UI.bilder([{ src: `/api/mp/gruppe/${code}/qr.svg`, alt: `QR-Code zum Beitreten in Gruppe ${code}` }], { sofort: true, id: "gruppe-qr-bild" }),
+		aktionen: [UI.knopf({ art: "primaer", text: "Schließen", onclick: () => api.schliessen(null) })] });
+	api.oeffnen();
+}
+
+// Was dem Start des gewählten Spiels im Weg steht (Text) oder null
+function gruppeHindernis(g, anzahl, botsDa) {
+	const mitBots = (g.bots || []).length > 0;
+	if (anzahl < g.min) {
+		const fehlen = g.min - anzahl;
+		return `Noch ${fehlen} ${fehlen === 1 ? "Spieler fehlt" : "Spieler fehlen"} – lade jemanden ein${mitBots ? " oder setz einen Bot dazu" : ""}.`;
+	}
+	if (anzahl > g.max) return `„${g.titel}“ ist für ${mpSpielerText(g)}, ihr seid ${anzahl}.`;
+	if (botsDa && !mitBots) return `„${g.titel}“ hat noch keine Bots – nimm die Bots aus der Gruppe.`;
+	return null;
+}
 
 function gruppeZeigen(r) {
 	const ziel = el("gruppe-inhalt");
@@ -865,41 +994,57 @@ function gruppeZeigen(r) {
 	if (titel) titel.textContent = `Gruppe ${r.code}`;
 	const leute = r.spieler.filter((s) => s.verbunden && !s.zuschauer);
 	const anzahl = leute.length, botsDa = leute.some((s) => s.bot);
-	const mitglieder = UI.karte({ id: "gruppe-mitglieder", titel: `Mitglieder · ${anzahl}`, inhalt: mpRaumInhalt(r, {
-		senden: (n) => Bridge.gruppe.senden(n), link: `${location.origin}/#/gruppe/${r.code}`,
-		einladen: () => mpEinladen(null, r, "/api/mp/gruppe/einladen", "in diese Gruppe"),
-		offenSchalter: false, verlassenText: "Gruppe verlassen", verlassenId: "gruppe-verlassen",
-	}) });
+	const ichSelbst_ = r.spieler.find((s) => s.id === r.ich);
+	const nichtBereit = leute.filter((s) => !s.bot && !s.host && !s.bereit);
 	const teile = [];
 	if (r.aktuell) {
-		teile.push(UI.hinweis({ art: "akzent", titel: `Ihr spielt „${r.aktuell.titel}“`, text: istHost ? "Such ein anderes Spiel aus, um zu wechseln." : "Der Host kann jederzeit ein anderes Spiel aussuchen.",
+		teile.push(UI.hinweis({ art: "akzent", titel: `Ihr spielt „${r.aktuell.titel}“`, text: istHost ? "Such unten ein anderes Spiel aus, um zu wechseln." : "Der Host kann jederzeit ein anderes Spiel aussuchen.",
 			aktion: UI.leiste([UI.knopf({ art: "primaer", groesse: "s", ikon: "spielen", text: "Zum Spiel", id: "gruppe-zum-spiel", href: `#/spiel/${r.aktuell.spiel}?raum=${r.aktuell.code}` }),
-				istHost ? UI.knopf({ art: "standard", groesse: "s", text: "Spiel beenden", onclick: () => Bridge.gruppe.senden({ t: "zurueck" }) }) : null].filter(Boolean)) }));
+				istHost ? UI.knopf({ art: "standard", groesse: "s", text: "Spiel beenden", id: "gruppe-beenden", onclick: () => Bridge.gruppe.senden({ t: "zurueck" }) }) : null].filter(Boolean)) }));
 	}
-	// Alle Spiele, Multiplayer zuerst; was nicht passt, steht ausgegraut mit Grund da (Entscheidung des Admins, 19.11.2026)
-	const grund = (sp) => {
-		const m = sp.multiplayer;
-		if (!m) return "Nur allein spielbar";
-		if (anzahl < m.min || anzahl > m.max) return `Für ${mpSpielerText(m)}`;
-		if (botsDa && !(m.bots || []).length) return "Noch keine Bots";
-		return null;
-	};
-	const liste = spiele.filter((sp) => sp.complete && !sp.testspiel).map((sp) => ({ sp, nein: grund(sp) }))
-		.sort((a, b) => (!!a.nein - !!b.nein) || (!!b.sp.multiplayer - !!a.sp.multiplayer) || a.sp.title.localeCompare(b.sp.title, "de"));
+	// Gewähltes Spiel mit Start (Host) bzw. „Bereit“ (alle anderen)
+	const g = r.gewaehlt;
+	if (g && !(r.aktuell && r.aktuell.spiel === g.spiel)) {
+		const hindernis = gruppeHindernis(g, anzahl, botsDa);
+		const status = hindernis || (nichtBereit.length ? `Noch nicht bereit: ${nichtBereit.map((s) => s.name).join(", ")}.` : "Alle sind bereit.");
+		const aktion = istHost
+			? UI.knopf({ art: "primaer", ikon: "spielen", text: r.aktuell ? "Jetzt wechseln" : "Spielen", id: "gruppe-spielen", deaktiviert: !!hindernis, onclick: async () => {
+				if (nichtBereit.length && !(await UI.bestaetigen({ titel: "Trotzdem starten?", text: `Noch nicht bereit: ${nichtBereit.map((s) => s.name).join(", ")}.`, ja: "Starten" }))) return;
+				Bridge.gruppe.senden({ t: "spiel" });
+			} })
+			: ichSelbst_ && !ichSelbst_.zuschauer ? UI.knopf({ art: ichSelbst_.bereit ? "standard" : "primaer", ikon: "haken", text: ichSelbst_.bereit ? "Doch nicht bereit" : "Bereit",
+				id: "gruppe-bereit", onclick: () => Bridge.gruppe.senden({ t: "bereit", an: !ichSelbst_.bereit }) }) : null;
+		teile.push(UI.karte({ id: "gruppe-auswahl", titel: `Ausgewählt: ${g.titel}`, untertitel: mpSpielerText(g) + ((g.bots || []).length ? " · auch mit Bots" : " · noch keine Bots"),
+			inhalt: UI.stapel([UI.text(status, { id: "gruppe-status", art: hindernis ? "leise" : undefined }), aktion ? UI.leiste([aktion]) : null].filter(Boolean)) }));
+	} else if (!g) {
+		teile.push(UI.leer({ klein: true, ikon: "spiel", titel: "Noch kein Spiel ausgewählt", text: istHost ? "Such unten ein Spiel aus." : "Der Host sucht gleich ein Spiel aus." }));
+	}
+	const mitglieder = UI.karte({ id: "gruppe-mitglieder", titel: `Mitglieder · ${anzahl}`, inhalt: mpRaumInhalt(r, {
+		senden: (n) => Bridge.gruppe.senden(n), link: `${location.origin}/#/gruppe/${r.code}`,
+		einladen: () => mpEinladen(null, r, "/api/mp/gruppe/einladen", "in diese Gruppe"), qr: () => gruppeQr(r.code),
+		offenSchalter: true, offenLabel: "Bei „Offene Gruppen“ zeigen", verlassenText: "Gruppe verlassen", verlassenId: "gruppe-verlassen",
+	}) });
+	// Alle Spiele, Multiplayer zuerst. Nur Einzelspieler-Spiele sind ausgegraut – Spielerzahl und Bots ändern sich ja noch,
+	// sie stehen als Marke dran und halten erst den Start auf (1.6.4).
+	const liste = spiele.filter((sp) => sp.complete && !sp.testspiel).map((sp) => ({ sp, nein: sp.multiplayer ? null : "Nur allein spielbar" }))
+		.sort((a, b) => (!!a.nein - !!b.nein) || a.sp.title.localeCompare(b.sp.title, "de"));
 	const kacheln = liste.map(({ sp, nein }) => {
-		const bild = sp.vorschau || (sp.thumbnail ? spielPfad(sp.id) + sp.thumbnail.split("/").map(encodeURIComponent).join("/") : null);
-		const marken = sp.multiplayer ? [{ text: mpSpielerText(sp.multiplayer), art: "info" }] : [];
-		if (sp.multiplayer && (sp.multiplayer.bots || []).length) marken.push({ text: "mit Bots", art: "neutral" });
+		const m = sp.multiplayer;
+		const marken = [];
+		if (g && g.spiel === sp.id) marken.push({ text: "Ausgewählt", art: "akzent", ikon: "haken" });
+		if (m) marken.push({ text: mpSpielerText(m), art: (anzahl < m.min || anzahl > m.max) ? "neutral" : "info" });
+		if (m && (m.bots || []).length) marken.push({ text: "mit Bots", art: "neutral" });
+		else if (m && botsDa) marken.push({ text: "Noch keine Bots", art: "neutral" });
 		if (nein) marken.push({ text: nein, art: "neutral" });
-		const k = UI.spielkachel({ titel: sp.title, untertitel: "von " + anzeige(sp.author), beschreibung: sp.description, bild, marken, spielId: sp.id,
+		const k = UI.spielkachel({ titel: sp.title, untertitel: "von " + anzeige(sp.author), beschreibung: sp.description, bild: spielBild(sp), marken, spielId: sp.id,
 			deaktiviert: nein || false,
-			onclick: nein ? null : istHost ? () => Bridge.gruppe.senden({ t: "spiel", spiel: sp.id }) : () => meldung("Das Spiel sucht der Host der Gruppe aus.") });
+			onclick: nein ? null : istHost ? () => Bridge.gruppe.senden({ t: "waehlen", spiel: sp.id }) : () => meldung("Das Spiel sucht der Host der Gruppe aus.") });
 		const img = k.querySelector(".b-kachel__bild img");
 		if (img) img.addEventListener("error", () => { img.replaceWith(UI.ikon("spiel", { groesse: "xl" })); });
 		return k;
 	});
-	ziel.replaceChildren(UI.stapel([...teile.filter(Boolean), mitglieder,
-		UI.abschnitt({ id: "gruppe-spiele", titel: istHost ? "Spiel aussuchen" : "Spiele", untertitel: istHost ? "Klick auf ein Spiel – alle in der Gruppe wechseln mit."
+	ziel.replaceChildren(UI.stapel([...teile, mitglieder,
+		UI.abschnitt({ id: "gruppe-spiele", titel: istHost ? (g ? "Anderes Spiel wählen" : "Spiel aussuchen") : "Spiele", untertitel: istHost ? "Klick auf ein Spiel wählt es aus – gestartet wird oben mit „Spielen“."
 			: "Der Host sucht das Spiel aus.", inhalt: kacheln.length ? UI.raster(kacheln, { id: "gruppe-kacheln" }) : UI.leer({ klein: true, ikon: "spiel", titel: "Noch keine Spiele" }) }),
 	], { abstand: "l" }));
 }

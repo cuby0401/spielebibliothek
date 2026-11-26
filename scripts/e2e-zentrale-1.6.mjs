@@ -94,6 +94,14 @@ function mcp(pfad, { methode = "POST", body, token, form } = {}) {
   const code = await eval_(A, `document.getElementById("mp-code").textContent`);
   ok(await bisImSpiel(A, `document.getElementById("status").textContent.includes("Warte auf einen Mitspieler")`), "Spiel läuft im Raum: Host wartet auf Mitspieler");
   ok(await eval_(A, `!document.getElementById("buehne").hasAttribute("data-inhalt")`), "1.6.2: Im Raum hat das Spiel wieder den vollen Rahmen");
+  // 1.6.4: Vollbild ohne Fullscreen-API (wie auf dem iPhone): der Rahmen füllt den Bildschirm, „Vollbild beenden“ holt ihn zurück
+  await eval_(A, `delete Element.prototype.requestFullscreen; delete Element.prototype.webkitRequestFullscreen; document.getElementById("vollbild").click(); true`);
+  ok(await bis(A, `{ const r = document.getElementById("rahmen").getBoundingClientRect(), aus = document.querySelector(".b-buehne__aus");
+    document.getElementById("buehne").hasAttribute("data-vollbild") && r.top === 0 && r.left === 0 && Math.abs(r.width - innerWidth) < 2 && Math.abs(r.height - innerHeight) < 2
+    && getComputedStyle(aus).display !== "none" }`), "1.6.4: Vollbild ohne Fullscreen-API füllt den Bildschirm, mit Knopf zum Beenden");
+  await eval_(A, `document.querySelector(".b-buehne__aus").click(); true`);
+  ok(await bis(A, `!document.getElementById("buehne").hasAttribute("data-vollbild") && getComputedStyle(document.querySelector(".b-buehne__aus")).display === "none"`),
+    "1.6.4: „Vollbild beenden“ stellt die normale Ansicht wieder her");
 
   // 3) Tab B: mit Code beitreten
   const B = await tab();
@@ -130,18 +138,40 @@ function mcp(pfad, { methode = "POST", body, token, form } = {}) {
   await eval_(B, `document.querySelector('#mp-inhalt [aria-label$="rauswerfen"]').click(); true`);
   ok(await bis(A, `!!document.getElementById("mp-lobby")`), "Rausgeworfen: zurück in der Lobby");
 
-  // 6b) Gruppe mit Bot (1.6.2): Gruppe gründen, Bot dazu, Einzelspieler-Spiele ausgegraut, Vier gewinnt wählen, der Bot zieht
+  // 6b) Eine Maske (1.6.4): Kachel und „Zusammen spielen“ → Selbst hosten / Beitreten. Gruppe mit vorgewähltem Spiel, Bot dazu,
+  //     „Spielen“, der Bot zieht, „Neue Runde“. Ein zweiter Tab wartet auf „Beitreten“ und sieht die neue Gruppe ohne Klick.
+  await cdp("Page.navigate", { url: G + "/#/zusammen" }, B);
+  ok(await bis(B, `!!document.getElementById("zusammen-beitreten") && document.getElementById("zusammen-gruppen").textContent.includes("Gerade keine offenen Gruppen")`),
+    "1.6.4: „Beitreten“ zeigt: gerade keine offenen Gruppen");
   await cdp("Page.bringToFront", {}, A);
   await cdp("Page.navigate", { url: G + "/#/" }, A);
   ok(await bis(A, `!!document.getElementById("gruppe-gruenden")`), "1.6.2: Startseite hat „Zusammen spielen“");
   await eval_(A, `document.getElementById("gruppe-gruenden").click(); true`);
+  ok(await bis(A, `location.hash === "#/zusammen" && !!document.getElementById("zusammen-hosten") && !!document.getElementById("zusammen-beitreten")`),
+    "1.6.4: „Zusammen spielen“ fragt: Selbst hosten oder Beitreten");
+  await cdp("Page.navigate", { url: G + "/#/spiel/seb/vier-gewinnt" }, A);
+  ok(await bis(A, `location.hash === "#/zusammen?spiel=" + encodeURIComponent("seb/vier-gewinnt") && document.getElementById("zusammen-hosten").textContent.includes("Vier gewinnt")`),
+    "1.6.4: Kachel eines Multiplayer-Spiels führt in dieselbe Maske, das Spiel ist genannt");
+  await eval_(A, `document.getElementById("zusammen-gruenden").click(); true`);
   ok(await bis(A, `/^[A-Z]{4}$/.test((document.getElementById("gruppe-code") || {}).textContent || "") && location.hash.startsWith("#/gruppe/")`), "Gruppe gegründet, Code und Link #/gruppe/CODE");
   const gcode = await eval_(A, `document.getElementById("gruppe-code").textContent`);
   ok(await eval_(A, `location.hash === "#/gruppe/${gcode}"`), "Adresse ist der Beitrittslink");
+  ok(await bis(A, `(document.getElementById("gruppe-auswahl") || {}).textContent?.includes("Ausgewählt: Vier gewinnt") && document.getElementById("gruppe-spielen").disabled
+    && document.getElementById("gruppe-status").textContent.includes("Noch 1 Spieler fehlt")`), "1.6.4: Spiel aus der Kachel vorgewählt, „Spielen“ wartet auf einen zweiten Spieler");
+  await cdp("Page.bringToFront", {}, B);   // die Liste frischt sich nur im sichtbaren Tab auf
+  ok(await bis(B, `document.getElementById("zusammen-gruppen").textContent.includes("${gcode}")
+    && document.getElementById("zusammen-gruppen").textContent.includes("„Vier gewinnt“ gewählt")`, 8000),
+    "1.6.4: Wer auf „Beitreten“ wartet, sieht die neue Gruppe ohne Klick (frischt sich selbst auf)");
+  await cdp("Page.navigate", { url: "about:blank" }, B);   // B tritt nicht bei – derselbe Spieler würde A den Platz wegnehmen
+  await cdp("Page.bringToFront", {}, A);
   ok(await bis(A, `[...document.querySelectorAll("#gruppe-kacheln .b-kachel--aus")].some((k) => k.textContent.includes("Nur allein spielbar"))`),
     "Einzelspieler-Spiele stehen ausgegraut mit Grund da");
-  ok(await eval_(A, `[...document.querySelectorAll("#gruppe-kacheln .b-kachel--aus")].some((k) => k.textContent.includes("Vier gewinnt") && k.textContent.includes("Für 2 Spieler"))`),
-    "Vier gewinnt allein: ausgegraut „Für 2 Spieler“");
+  ok(await eval_(A, `[...document.querySelectorAll("#gruppe-kacheln .b-kachel:not(.b-kachel--aus)")].some((k) => k.textContent.includes("Vier gewinnt") && k.textContent.includes("Ausgewählt"))`),
+    "1.6.4: Vier gewinnt ist in der Liste als „Ausgewählt“ markiert");
+  await eval_(A, `document.getElementById("gruppe-qr").click(); true`);
+  ok(await bis(A, `{ const i = document.querySelector("#gruppe-qr-dialog img"); !!i && i.complete && i.naturalWidth > 50 }`), "1.6.4: QR-Code zum Beitreten wird angezeigt");
+  await eval_(A, `document.querySelector("#gruppe-qr-dialog .b-dialog__fuss .b-knopf--primaer").click(); true`);
+  ok(await bis(A, `!document.querySelector("#gruppe-qr-dialog[open]")`), "QR-Dialog schließt");
   await eval_(A, `document.getElementById("gruppe-bot").click(); true`);
   ok(await bis(A, `[...document.querySelectorAll(".b-menue__eintrag")].some((e) => e.textContent === "Mittel")`), "Bot hinzufügen: Stufen leicht/mittel/schwer");
   await eval_(A, `[...document.querySelectorAll(".b-menue__eintrag")].find((e) => e.textContent === "Mittel").click(); true`);
@@ -149,8 +179,11 @@ function mcp(pfad, { methode = "POST", body, token, form } = {}) {
     "Bot sitzt in der Gruppe");
   ok(await bis(A, `[...document.querySelectorAll("#gruppe-kacheln .b-kachel:not(.b-kachel--aus)")].some((k) => k.textContent.includes("Vier gewinnt"))`),
     "Mit Bot passt Vier gewinnt");
-  await eval_(A, `[...document.querySelectorAll("#gruppe-kacheln .b-kachel:not(.b-kachel--aus)")].find((k) => k.textContent.includes("Vier gewinnt")).querySelector(".b-kachel__ziel").click(); true`);
-  ok(await bis(A, `location.hash.startsWith("#/spiel/seb/vier-gewinnt?raum=") && !document.getElementById("mp-karte").hidden`, 15000), "Host wählt das Spiel: alle wechseln in den Raum");
+  ok(await bis(A, `UI.meldungsVerlauf().some((m) => String(m.text || m).includes("Bot 1 (Mittel) ist dabei"))`), "1.6.4: Meldung, wer dazukommt");
+  ok(await bis(A, `!document.getElementById("gruppe-spielen").disabled && document.getElementById("gruppe-status").textContent.includes("Alle sind bereit")`),
+    "1.6.4: Mit Bot kann der Host starten, alle sind bereit");
+  await eval_(A, `document.getElementById("gruppe-spielen").click(); true`);
+  ok(await bis(A, `location.hash.startsWith("#/spiel/seb/vier-gewinnt?raum=") && !document.getElementById("mp-karte").hidden`, 15000), "Host tippt „Spielen“: alle wechseln in den Raum");
   ok(await bis(A, `!!document.getElementById("mp-gruppe-zurueck") && document.getElementById("mp-inhalt").textContent.includes("Bot 1 (Mittel)")`),
     "Raum-Karte: Bot aus der Gruppe dabei, „Zurück zur Gruppe“");
   ok(await bisImSpiel(A, `!document.getElementById("neu").hidden && document.getElementById("status").textContent.includes("starte")`), "Host kann mit dem Bot starten");
@@ -159,6 +192,11 @@ function mcp(pfad, { methode = "POST", body, token, form } = {}) {
   await imSpiel(A, `document.querySelector('.feld[data-spalte="3"]').click(); true`);
   ok(await bisImSpiel(A, `document.querySelectorAll('.feld[data-farbe="1"]').length === 1 && document.getElementById("status").textContent.includes("Du bist dran")`, 8000),
     "Der Bot zieht von selbst (im Browser des Hosts)");
+  const raum1 = await eval_(A, `location.hash.split("raum=")[1]`);
+  await eval_(A, `document.getElementById("mp-nochmal").click(); true`);
+  ok(await bis(A, `location.hash.startsWith("#/spiel/seb/vier-gewinnt?raum=") && !location.hash.endsWith(${JSON.stringify(raum1)}) && !document.getElementById("mp-karte").hidden
+    && document.getElementById("mp-inhalt").textContent.includes("Bot 1 (Mittel)")`, 15000), "1.6.4: „Neue Runde“: frischer Raum mit denselben Leuten samt Bot");
+  ok(await bisImSpiel(A, `!document.getElementById("neu").hidden && document.querySelectorAll('.feld[data-farbe]').length === 0`), "Neue Runde beginnt mit leerem Brett");
   await eval_(A, `document.getElementById("mp-gruppe-zurueck").click(); true`);
   ok(await bis(A, `location.hash === "#/gruppe/${gcode}" && !!document.getElementById("gruppe-zum-spiel")`), "Zurück zur Gruppe: „Ihr spielt Vier gewinnt“ mit „Zum Spiel“");
   await eval_(A, `document.getElementById("gruppe-verlassen").click(); true`);

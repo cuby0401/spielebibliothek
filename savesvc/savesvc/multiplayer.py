@@ -29,11 +29,18 @@ Gruppen (1.6.2): Raum ohne Spiel (WebSocket /api/mp/gruppe, Link #/gruppe/CODE).
 ({t: "spiel", spiel: "user/ordner"}): Der Dienst legt dafür einen Raum an, übernimmt die Bots der Gruppe und nennt den Raum
 allen in der Gruppe (aktuell). Die Gruppe bleibt während des Spiels verbunden.
 
+Eine Maske (1.6.4): Kachel eines Multiplayer-Spiels und „Zusammen spielen“ führen beide zu „Selbst hosten“ oder „Beitreten“.
+  {t: "waehlen", spiel} (nur Host): Spiel vorwählen, noch nicht starten (gewaehlt) – setzt „bereit“ aller zurück.
+  {t: "bereit", an}: Mitglied meldet sich bereit. {t: "spiel"} ohne spiel startet das vorgewählte Spiel.
+  Neue Gruppe mit ?neu=1&spiel=user/ordner: gleich mit vorgewähltem Spiel. Gruppen sind wie Räume offen (Schalter des Hosts),
+  GET /api/mp/gruppen listet die offenen, GET /api/mp/gruppe/CODE/qr.svg zeigt den Beitrittslink als QR-Code.
+
 Räume liegen nur im Arbeitsspeicher. Nach einem Neustart des Dienstes sind sie weg – die Browser verbinden neu, finden
 ihren Raum nicht mehr und landen wieder in der Lobby. Spielstände der Spieler (GameSave.save) sind davon nicht betroffen.
 """
 
 import asyncio
+import io
 import json
 import logging
 import re
@@ -43,7 +50,8 @@ from collections import deque
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
-from fastapi import Body, Depends, FastAPI, HTTPException, Path as P, Request, WebSocket, WebSocketDisconnect
+import segno
+from fastapi import Body, Depends, FastAPI, HTTPException, Path as P, Request, Response, WebSocket, WebSocketDisconnect
 
 from . import games, identitaet, notaus, rollen, versionen
 
@@ -109,6 +117,8 @@ class Raum:
     gruppe: str | None = None                         # Raum eines Spiels, das eine Gruppe gestartet hat: Code der Gruppe
     aktuell: dict | None = None                       # Gruppe: gerade gewähltes Spiel {spiel, code, titel}
     host_wunsch: str | None = None                    # Raum aus einer Gruppe: deren Host soll auch hier Host sein
+    gewaehlt: dict | None = None                      # Gruppe (1.6.4): vorgewähltes Spiel {spiel, titel, min, max, bots}
+    bereit: set[str] = field(default_factory=set)     # Gruppe (1.6.4): Mitglieder, die „bereit“ gedrückt haben
 
     def verbundene(self) -> list[Mitglied]:
         return [m for m in self.mitglieder.values() if m.mensch_da]
@@ -196,14 +206,29 @@ class Raeume:
                           "voll": len(r.spieler()) >= r.max, "erstellt": int(r.erstellt)})
         return sorted(liste, key=lambda x: -x["erstellt"])
 
+    def offene_gruppen(self, pid: str) -> list[dict]:
+        """Offene Gruppen für „Beitreten“ (1.6.4): wer drin ist, welches Spiel gewählt ist oder gerade läuft."""
+        self.aufraeumen()
+        liste = []
+        for r in self.raeume.values():
+            if r.art != "gruppe" or not r.offen or pid in r.gesperrt or not r.verbundene():
+                continue
+            host = r.mitglieder.get(r.host) if r.host else None
+            da = [m for m in r.spieler() if m.verbunden]
+            liste.append({"code": r.code, "host": host.name if host else None, "mitglieder": len(da),
+                          "bots": sum(1 for m in da if m.bot), "voll": len(r.spieler()) >= r.max,
+                          "gewaehlt": {"spiel": r.gewaehlt["spiel"], "titel": r.gewaehlt["titel"]} if r.gewaehlt else None,
+                          "laeuft": r.aktuell["titel"] if r.aktuell else None, "erstellt": int(r.erstellt)})
+        return sorted(liste, key=lambda x: -x["erstellt"])
+
     # ---------- Zustand nach außen ----------
 
     def zustand(self, r: Raum, fuer: Mitglied) -> dict:
         return {"code": r.code, "spiel": r.spiel, "ich": fuer.id, "host": r.host, "offen": r.offen,
                 "min": r.min, "max": r.max, "entwurf": r.entwurf, "zuschauer": fuer.zuschauer,
-                "art": r.art, "bots": r.bots, "gruppe": r.gruppe, "aktuell": r.aktuell,
+                "art": r.art, "bots": r.bots, "gruppe": r.gruppe, "aktuell": r.aktuell, "gewaehlt": r.gewaehlt,
                 "spieler": [{"id": m.id, "name": m.name, "verbunden": m.verbunden, "zuschauer": m.zuschauer,
-                             "host": m.id == r.host, "bot": m.bot} for m in r.mitglieder.values()]}
+                             "host": m.id == r.host, "bot": m.bot, "bereit": m.id in r.bereit} for m in r.mitglieder.values()]}
 
     async def senden(self, m: Mitglied, nachricht: dict | str) -> None:
         ws = m.ws
@@ -314,6 +339,7 @@ class Raeume:
 
     async def entfernen(self, r: Raum, m: Mitglied, code: int, grund: str) -> None:
         r.mitglieder.pop(m.id, None)
+        r.bereit.discard(m.id)
         ws, m.ws = m.ws, None
         if ws is not None:
             try:
@@ -392,9 +418,24 @@ class Raeume:
         elif art == "spiel" and r.art == "gruppe":
             if not ist_host:
                 return await self.senden(m, {"t": "fehler", "text": "Das Spiel sucht der Host der Gruppe aus."})
-            fehler = await self.spiel_fuer_gruppe(r, m, n.get("spiel"))
+            sid = n.get("spiel") or (r.gewaehlt or {}).get("spiel")
+            if not sid:
+                return await self.senden(m, {"t": "fehler", "text": "Such zuerst ein Spiel aus."})
+            fehler = await self.spiel_fuer_gruppe(r, m, sid)
             if fehler:
                 return await self.senden(m, {"t": "fehler", "text": fehler})
+        elif art == "waehlen" and r.art == "gruppe":
+            if not ist_host:
+                return await self.senden(m, {"t": "fehler", "text": "Das Spiel sucht der Host der Gruppe aus."})
+            fehler = await self.spiel_waehlen(r, m, n.get("spiel"))
+            if fehler:
+                return await self.senden(m, {"t": "fehler", "text": fehler})
+        elif art == "bereit" and r.art == "gruppe":
+            if n.get("an") is True:
+                r.bereit.add(m.id)
+            else:
+                r.bereit.discard(m.id)
+            await self.verteilen(r)
         elif art == "zurueck" and r.art == "gruppe":
             if ist_host and r.aktuell:
                 r.aktuell = None
@@ -411,6 +452,10 @@ class Raeume:
         return b
 
     async def spiel_fuer_gruppe(self, g: Raum, m: Mitglied, sid: object) -> str | None:
+        """Wird von registrieren() gesetzt (braucht die Spiele-Prüfung)."""
+        return "Spiele auswählen geht gerade nicht."
+
+    async def spiel_waehlen(self, g: Raum, m: Mitglied, sid: object) -> str | None:
         """Wird von registrieren() gesetzt (braucht die Spiele-Prüfung)."""
         return "Spiele auswählen geht gerade nicht."
 
@@ -454,14 +499,38 @@ def registrieren(app: FastAPI, e, db, spieler, crm) -> Raeume:
         i = GRUPPE_STUFEN.index(stufe) if stufe in GRUPPE_STUFEN else 1
         return stufen[int(i * (len(stufen) - 1) / (len(GRUPPE_STUFEN) - 1) + 0.5)]   # kaufmännisch runden
 
-    async def spiel_fuer_gruppe(g: Raum, m: Mitglied, sid: object) -> str | None:
+    def gruppen_spiel(m: Mitglied, sid: object) -> tuple[str, str, str, dict]:
+        """Spiel für eine Gruppe prüfen → (user, game, sid, mp). Abweisung mit Text, wenn es nicht geht."""
         if not isinstance(sid, str) or sid.count("/") != 1:
-            return "Unbekanntes Spiel."
+            raise Abweisung(4404, "Unbekanntes Spiel.")
         user, game = sid.split("/")
         if game.endswith(versionen.ENTWURF):
-            return "Entwürfe kann man nicht in einer Gruppe spielen."
+            raise Abweisung(4404, "Entwürfe kann man nicht in einer Gruppe spielen.")
+        sid, mp, _ = spiel_pruefen(m.ws, user, game, m.pid)
+        return user, game, sid, mp
+
+    def titel_von(user: str, game: str) -> str:
         try:
-            sid, mp, _ = spiel_pruefen(m.ws, user, game, m.pid)
+            return games.beschreibung(e.spiele_dir, user, game)["title"]
+        except Exception:
+            return game
+
+    async def spiel_waehlen(g: Raum, m: Mitglied, sid: object) -> str | None:
+        try:
+            user, game, sid, mp = gruppen_spiel(m, sid)
+        except Abweisung as a:
+            return a.text
+        if not (g.gewaehlt and g.gewaehlt["spiel"] == sid):
+            g.bereit.clear()          # anderes Spiel → alle sagen neu, ob sie bereit sind
+        g.gewaehlt = {"spiel": sid, "titel": titel_von(user, game), "min": mp["min"], "max": mp["max"], "bots": mp["bots"]}
+        await raeume.verteilen(g)
+        return None
+
+    raeume.spiel_waehlen = spiel_waehlen
+
+    async def spiel_fuer_gruppe(g: Raum, m: Mitglied, sid: object) -> str | None:
+        try:
+            user, game, sid, mp = gruppen_spiel(m, sid)
         except Abweisung as a:
             return a.text
         menschen = [x for x in g.mitglieder.values() if not x.bot and x.mensch_da]
@@ -481,11 +550,10 @@ def registrieren(app: FastAPI, e, db, spieler, crm) -> Raeume:
         for b in bots:
             raeume.bot_setzen(r, stufe_im_spiel(b.bot, mp["bots"]), b.id, b.name)
         raeume.raeume[r.code] = r
-        try:
-            titel = games.beschreibung(e.spiele_dir, user, game)["title"]
-        except Exception:
-            titel = game
+        titel = titel_von(user, game)
         g.aktuell = {"spiel": sid, "code": r.code, "titel": titel}
+        g.gewaehlt = {"spiel": sid, "titel": titel, "min": mp["min"], "max": mp["max"], "bots": mp["bots"]}
+        g.bereit.clear()
         log.info("Gruppe %s spielt %s (Raum %s)", g.code, sid, r.code)
         await raeume.verteilen(g)
         return None
@@ -528,6 +596,23 @@ def registrieren(app: FastAPI, e, db, spieler, crm) -> Raeume:
     def offene_raeume(request: Request, user: str = P(...), game: str = P(...), player: str = Depends(spieler)):
         sid, mp, _ = http_spiel(request, user, game, player)
         return {"raeume": raeume.offene(sid, player), "min": mp["min"], "max": mp["max"]}
+
+    @app.get("/api/mp/gruppen")
+    def offene_gruppen(player: str = Depends(spieler)):
+        """Offene Gruppen zum Beitreten (1.6.4)."""
+        return {"gruppen": raeume.offene_gruppen(player)}
+
+    @app.get("/api/mp/gruppe/{code}/qr.svg")
+    def gruppe_qr(request: Request, code: str = P(...), player: str = Depends(spieler)):
+        """Beitrittslink der Gruppe als QR-Code (1.6.4), nur für Mitglieder. Zum Scannen mit dem Handy am selben Tisch."""
+        g = raeume.raeume.get(code.upper()) if CODE_MUSTER.match(code.upper()) else None
+        if not g or g.art != "gruppe" or not any(m.pid == player and m.mensch_da for m in g.mitglieder.values()):
+            raise HTTPException(404, "Gruppe nicht gefunden")
+        host = request.headers.get("host", "")
+        schema = request.headers.get("x-forwarded-proto") or ("http" if host.startswith(("127.", "localhost")) or ":" in host else "https")
+        puffer = io.BytesIO()
+        segno.make(f"{schema}://{host}/#/gruppe/{g.code}", error="m").save(puffer, kind="svg", scale=8, border=2, xmldecl=False)
+        return Response(puffer.getvalue(), media_type="image/svg+xml", headers={"Cache-Control": "private, max-age=3600"})
 
     @app.get("/api/mp/mitspieler")
     def mitspieler(player: str = Depends(spieler)):
@@ -595,6 +680,10 @@ def registrieren(app: FastAPI, e, db, spieler, crm) -> Raeume:
                 if player in r.gesperrt:
                     raise Abweisung(4001, "Du wurdest aus diesem Raum geworfen.")
             m = await raeume.beitreten(r, ws, player, tab, q.get("zuschauer") == "1")
+            if gruppe and q.get("neu") == "1" and q.get("spiel"):
+                fehler = await spiel_waehlen(r, m, q.get("spiel"))   # Kachel → „Selbst hosten“: Spiel schon vorgewählt (1.6.4)
+                if fehler:
+                    await raeume.senden(m, {"t": "fehler", "text": fehler})
         except Abweisung as a:
             try:
                 await ws.close(a.code, a.text[:120])

@@ -5,6 +5,26 @@ Versionen der Bibliothek selbst – nicht der Spiele. Schema `MAJOR.MINOR.PATCH`
 Vor jedem Deploy: Nummer in `VERSION` erhöhen und hier einen Abschnitt ergänzen – `scripts/deploy.sh` prüft beides.
 Zurück auf eine frühere Version: `scripts/deploy.sh --zurueck <version>`.
 
+## 1.6.4 – 26.11.2026
+
+Eine Maske für Multiplayer und Vollbild auf dem iPhone. Nach dem Schema eigentlich ein kleines Update – wie 1.6.2 als 1.6.x, weil
+1.7.0 für die Tickets reserviert ist.
+
+- **Fehler behoben: Vollbild auf dem iPhone tat nichts.** Safari auf dem iPhone kennt die Fullscreen-API nur für Videos. Neu:
+  `UI.buehne(…).vollbild(an)` versucht das echte Vollbild und füllt sonst den Bildschirm mit dem Spielrahmen (mit Knopf
+  „Vollbild beenden“, Esc, endet beim Verlassen des Spiels).
+- **Eine Maske:** Die Kachel eines Multiplayer-Spiels und „Zusammen spielen“ führen beide zu „Selbst hosten“ oder „Beitreten“.
+  Hosten gründet eine Gruppe, das Spiel aus der Kachel ist vorgewählt und kann gewechselt werden. Beitreten mit Code oder aus
+  „Offene Gruppen“ – die Liste frischt sich alle 3 s selbst auf. Bisher sah, wer über die Kachel suchte, Räume aus einer Gruppe nie,
+  weil sie nicht offen waren. Entwürfe behalten die alte Lobby zum Testen.
+- **Gruppe als Lobby:** Der Host wählt vor (`{t: "waehlen"}`), Mitglieder melden sich bereit (`{t: "bereit"}`), „Spielen“ startet das
+  gewählte Spiel (`{t: "spiel"}` ohne Angabe). Was dem Start im Weg steht, steht dabei („Noch 1 Spieler fehlt …“). Nur noch
+  Einzelspieler-Spiele sind ausgegraut, Spielerzahl und Bots stehen als Marke dran.
+- **Neue Runde:** In der Raum-Karte für den Host einer Gruppe – frischer Raum für dasselbe Spiel, alle wechseln mit.
+- **QR-Code** zum Beitreten in der Gruppe (`GET /api/mp/gruppe/CODE/qr.svg`, nur für Mitglieder, `segno` im Speicher-Dienst).
+- **Meldungen**, wenn jemand der Gruppe beitritt oder sie verlässt. Beendet der Host das Spiel, kommen alle zurück in die Gruppe.
+- Gruppen sind wie Räume offen (Schalter „Bei ‚Offene Gruppen‘ zeigen“), `GET /api/mp/gruppen` listet sie.
+
 ## 1.6.3 – 20.11.2026
 
 Betrieb: Die Zentrale zieht von der NAS auf eine Docker-VM. Für Spieler und Entwickler ändert sich nichts – gleiche Adressen,

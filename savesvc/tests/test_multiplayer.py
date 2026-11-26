@@ -202,7 +202,7 @@ def test_bots_setzen_und_entfernen(mp):
         a.send_text(json.dumps({"t": "bot", "stufe": "schwer"}))
         raum = naechste(a, "raum")["raum"]
         bot = raum["spieler"][1]
-        assert bot == {"id": "bot~1", "name": "Bot 1 (Schwer)", "verbunden": True, "zuschauer": False, "host": False, "bot": "schwer"}
+        assert bot == {"id": "bot~1", "name": "Bot 1 (Schwer)", "verbunden": True, "zuschauer": False, "host": False, "bot": "schwer", "bereit": False}
         with mp.verbinden("paul@example.com", raum=raum["code"], pfad="seb/karten") as b:
             naechste(b, "raum")
             b.send_text(json.dumps({"t": "bot", "stufe": "leicht"}))
@@ -289,3 +289,56 @@ def test_gruppe_zu_viele_fuer_das_spiel_und_einladen(mp):
         code = naechste(a, "raum")["raum"]["code"]
         with mp.verbinden("paul@example.com", raum=code, pfad="seb/vier") as x:
             assert geschlossen(x) == 4404
+
+
+def bis_raum(ws, bed):
+    for _ in range(20):
+        g = naechste(ws, "raum")["raum"]
+        if bed(g):
+            return g
+    raise AssertionError("Zustand kam nicht")
+
+
+def test_gruppe_mit_vorgewaehltem_spiel_bereit_und_start(mp):
+    """1.6.4: Kachel → „Selbst hosten“: Spiel vorgewählt, Bereit-Status, Start ohne Spiel-Angabe, Wechsel setzt bereit zurück."""
+    with mp.verbinden(neu=1, pfad="gruppe", spiel="seb/vier") as a:
+        g = bis_raum(a, lambda g: g["gewaehlt"])
+        assert g["gewaehlt"] == {"spiel": "seb/vier", "titel": "Vier", "min": 2, "max": 2, "bots": []} and g["aktuell"] is None
+        with mp.verbinden("paul@example.com", raum=g["code"], pfad="gruppe") as b:
+            naechste(b, "raum")
+            b.send_text(json.dumps({"t": "waehlen", "spiel": "seb/karten"}))
+            assert naechste(b, "fehler")["text"] == "Das Spiel sucht der Host der Gruppe aus."
+            b.send_text(json.dumps({"t": "bereit", "an": True}))
+            g = bis_raum(a, lambda g: any(s["bereit"] for s in g["spieler"]))
+            assert [s["id"] for s in g["spieler"] if s["bereit"]] == ["paul"]
+            a.send_text(json.dumps({"t": "waehlen", "spiel": "seb/karten"}))          # anderes Spiel → bereit zurück
+            g = bis_raum(b, lambda g: g["gewaehlt"]["spiel"] == "seb/karten")
+            assert not any(s["bereit"] for s in g["spieler"])
+            a.send_text(json.dumps({"t": "waehlen", "spiel": "seb/solo"}))
+            assert "kein Multiplayer-Spiel" in naechste(a, "fehler")["text"]
+            b.send_text(json.dumps({"t": "bereit", "an": True}))
+            bis_raum(a, lambda g: any(s["bereit"] for s in g["spieler"]))
+            a.send_text(json.dumps({"t": "spiel"}))                                     # startet das vorgewählte Spiel
+            g = bis_raum(b, lambda g: g["aktuell"])
+            assert g["aktuell"]["spiel"] == "seb/karten" and not any(s["bereit"] for s in g["spieler"])
+            erste = g["aktuell"]["code"]
+            a.send_text(json.dumps({"t": "spiel", "spiel": "seb/karten"}))            # „Neue Runde“: frischer Raum, alle wechseln
+            g = bis_raum(b, lambda g: g["aktuell"] and g["aktuell"]["code"] != erste)
+            assert g["aktuell"]["spiel"] == "seb/karten"
+    # Ungültiges Spiel beim Gründen: Gruppe entsteht trotzdem, mit Fehlermeldung
+    with mp.verbinden(neu=1, pfad="gruppe", spiel="seb/solo") as a:
+        assert "kein Multiplayer-Spiel" in naechste(a, "fehler")["text"]
+
+
+def test_offene_gruppen_und_qr(mp, pid):
+    with mp.verbinden(neu=1, pfad="gruppe", spiel="seb/karten") as a:
+        g = bis_raum(a, lambda g: g["gewaehlt"])
+        assert g["offen"] is True
+        liste = mp.get("/api/mp/gruppen", headers=mp.als("paul@example.com")).json()["gruppen"]
+        assert [(x["code"], x["mitglieder"], x["gewaehlt"]["titel"], x["laeuft"]) for x in liste] == [(g["code"], 1, "Karten", None)]
+        r = mp.get(f"/api/mp/gruppe/{g['code']}/qr.svg", headers=mp.als())
+        assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml") and b"<svg" in r.content
+        assert mp.get(f"/api/mp/gruppe/{g['code']}/qr.svg", headers=mp.als("paul@example.com")).status_code == 404   # nur Mitglieder
+        a.send_text(json.dumps({"t": "offen", "an": False}))
+        bis_raum(a, lambda g: g["offen"] is False)
+        assert mp.get("/api/mp/gruppen", headers=mp.als("paul@example.com")).json()["gruppen"] == []
