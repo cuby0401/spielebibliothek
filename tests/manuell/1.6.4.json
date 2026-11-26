@@ -1,0 +1,157 @@
+{
+ "version": "1.6.4",
+ "hinweis": "Neu in 1.6.4: Vollbild auf dem iPhone und eine einzige Maske für Multiplayer („Selbst hosten“ oder „Beitreten“) mit Bereit-Status, Neue Runde, QR-Code und Meldungen. Zum Testen: „Vier gewinnt“ (hat Bots). Für die Tests mit zwei Personen braucht ihr zwei Konten (zwei Geräte). Hier stehen nur Dinge, die in 1.6.4 NEU sind.",
+ "tests": [
+  {
+   "id": "vollbild-iphone",
+   "bereich": "Spielen",
+   "titel": "Vollbild auf dem iPhone",
+   "schritte": [
+    "Öffne auf dem iPhone ein Spiel für eine Person, z. B. Solitär.",
+    "Tippe oben rechts auf „Vollbild“.",
+    "Spiel ein paar Züge.",
+    "Tippe oben rechts auf das ✕ („Vollbild beenden“)."
+   ],
+   "erwartet": "Nach „Vollbild“ füllt das Spiel den ganzen Bildschirm, ohne Leiste der Bibliothek und ohne Bestenliste. Das Spiel lässt sich normal bedienen. Das ✕ bringt die normale Ansicht zurück."
+  },
+  {
+   "id": "vollbild-rechner",
+   "bereich": "Spielen",
+   "titel": "Vollbild am Rechner wie bisher",
+   "schritte": [
+    "Öffne am Rechner ein Spiel.",
+    "Klick auf „Vollbild“.",
+    "Drück Esc."
+   ],
+   "erwartet": "Wie bisher echtes Vollbild des Browsers, Esc beendet es. Kein zusätzliches ✕ in der normalen Ansicht."
+  },
+  {
+   "id": "kachel-eine-maske",
+   "bereich": "Multiplayer",
+   "titel": "Kachel eines Multiplayer-Spiels öffnet „Zusammen spielen“",
+   "schritte": [
+    "Tippe auf der Startseite auf die Kachel „Vier gewinnt“."
+   ],
+   "erwartet": "Es erscheint „Zusammen spielen“ mit den zwei Karten „Selbst hosten“ und „Beitreten“. Unter dem Titel steht „Vier gewinnt“ mit der Spielerzahl, in „Selbst hosten“ wird „Vier gewinnt“ genannt. Die alte Lobby (Raum erstellen, offene Räume) erscheint nicht."
+  },
+  {
+   "id": "zusammen-knopf",
+   "bereich": "Multiplayer",
+   "titel": "„Zusammen spielen“ auf der Startseite",
+   "schritte": [
+    "Tippe auf der Startseite auf „Zusammen spielen“."
+   ],
+   "erwartet": "Dieselbe Maske mit „Selbst hosten“ und „Beitreten“, nur ohne vorgewähltes Spiel."
+  },
+  {
+   "id": "hosten-vorgewaehlt",
+   "bereich": "Multiplayer",
+   "titel": "Selbst hosten mit vorgewähltem Spiel",
+   "schritte": [
+    "Tippe auf die Kachel „Vier gewinnt“, dann auf „Gruppe gründen“."
+   ],
+   "erwartet": "Die Gruppe ist offen, oben steht „Ausgewählt: Vier gewinnt“. „Spielen“ ist ausgegraut, darunter steht „Noch 1 Spieler fehlt – lade jemanden ein oder setz einen Bot dazu.“ In der Liste der Spiele ist Vier gewinnt als „Ausgewählt“ markiert."
+  },
+  {
+   "id": "anderes-spiel",
+   "bereich": "Multiplayer",
+   "titel": "Anderes Spiel vorwählen",
+   "schritte": [
+    "In deiner Gruppe (du bist Host): Tippe unten bei „Anderes Spiel wählen“ auf ein anderes Multiplayer-Spiel."
+   ],
+   "erwartet": "Oben steht jetzt das neue Spiel als „Ausgewählt“, es startet aber noch nicht. Einzelspieler-Spiele sind ausgegraut mit „Nur allein spielbar“."
+  },
+  {
+   "id": "beitreten-liste",
+   "bereich": "Multiplayer",
+   "titel": "Beitreten: offene Gruppe erscheint von selbst",
+   "schritte": [
+    "Person B öffnet „Zusammen spielen“ und lässt die Seite offen.",
+    "Person A gründet erst danach eine Gruppe mit „Vier gewinnt“.",
+    "B wartet, ohne etwas anzutippen (höchstens ein paar Sekunden).",
+    "B tippt auf die Gruppe in der Liste."
+   ],
+   "erwartet": "Bei B erscheint die Gruppe in „Offene Gruppen“ von selbst, mit „Vier gewinnt“ gewählt. Nach dem Antippen ist B in der Gruppe, bei A erscheint „… ist beigetreten“."
+  },
+  {
+   "id": "beitreten-code",
+   "bereich": "Multiplayer",
+   "titel": "Beitreten mit Code",
+   "schritte": [
+    "A gründet eine Gruppe und schaltet „Bei ‚Offene Gruppen‘ zeigen“ aus.",
+    "B öffnet „Zusammen spielen“, gibt den Code der Gruppe ein und tippt „Beitreten“."
+   ],
+   "erwartet": "Die Gruppe steht bei B nicht in der Liste. Mit dem Code kommt B trotzdem hinein."
+  },
+  {
+   "id": "bereit",
+   "bereich": "Multiplayer",
+   "titel": "Bereit-Status",
+   "schritte": [
+    "A und B sind in einer Gruppe mit „Vier gewinnt“, A ist Host.",
+    "Bei A steht „Noch nicht bereit: B“. A tippt auf „Spielen“ und bricht die Rückfrage ab.",
+    "B tippt auf „Bereit“.",
+    "A tippt auf „Spielen“."
+   ],
+   "erwartet": "Ohne Bereit fragt A „Trotzdem starten?“. Nach „Bereit“ steht bei A „Alle sind bereit.“ und bei B in der Mitgliederliste „bereit“. „Spielen“ bringt beide sofort in den Raum von Vier gewinnt."
+  },
+  {
+   "id": "bereit-zurueck",
+   "bereich": "Multiplayer",
+   "titel": "Spielwechsel setzt Bereit zurück",
+   "schritte": [
+    "B ist bereit, A wählt ein anderes Spiel vor."
+   ],
+   "erwartet": "B steht wieder auf „noch nicht bereit“ und muss erneut „Bereit“ tippen."
+  },
+  {
+   "id": "neue-runde",
+   "bereich": "Multiplayer",
+   "titel": "Neue Runde",
+   "schritte": [
+    "Spielt in der Gruppe eine Partie Vier gewinnt (gern mit Bot).",
+    "A (Host) tippt in der Raum-Karte auf „Neue Runde“ und bestätigt."
+   ],
+   "erwartet": "Alle (auch der Bot) landen in einem frischen Raum mit leerem Brett. Niemand muss neu beitreten. Bei B gibt es keinen Knopf „Neue Runde“."
+  },
+  {
+   "id": "qr-code",
+   "bereich": "Multiplayer",
+   "titel": "QR-Code zum Beitreten",
+   "schritte": [
+    "A tippt in der Gruppe auf „QR-Code“.",
+    "B scannt ihn mit der Kamera seines Handys."
+   ],
+   "erwartet": "Der QR-Code erscheint in einem Fenster. Beim Scannen öffnet sich die Bibliothek bei B direkt in der Gruppe."
+  },
+  {
+   "id": "meldungen",
+   "bereich": "Multiplayer",
+   "titel": "Meldung beim Beitreten und Verlassen",
+   "schritte": [
+    "B tritt der Gruppe von A bei.",
+    "B tippt „Gruppe verlassen“."
+   ],
+   "erwartet": "Bei A erscheint unten „B ist beigetreten.“ und danach „B hat die Gruppe verlassen.“. B landet auf der Startseite."
+  },
+  {
+   "id": "spiel-beenden",
+   "bereich": "Multiplayer",
+   "titel": "Host beendet das Spiel",
+   "schritte": [
+    "A und B spielen in der Gruppe Vier gewinnt.",
+    "A tippt „Zurück zur Gruppe“ und dann „Spiel beenden“."
+   ],
+   "erwartet": "B kommt von selbst zurück in die Gruppe mit der Meldung „Der Host hat das Spiel beendet.“"
+  },
+  {
+   "id": "kachel-in-gruppe",
+   "bereich": "Multiplayer",
+   "titel": "Kachel antippen, während man in einer Gruppe ist",
+   "schritte": [
+    "A ist Host einer Gruppe, geht zur Übersicht und tippt die Kachel eines anderen Multiplayer-Spiels an."
+   ],
+   "erwartet": "A landet wieder in seiner Gruppe, das angetippte Spiel ist dort vorgewählt. Es entsteht keine zweite Gruppe."
+  }
+ ]
+}

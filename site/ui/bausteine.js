@@ -863,6 +863,32 @@
 		b.gross = (an) => b.toggleAttribute("data-gross", !!an);
 		b.ohneSeite = (an) => b.toggleAttribute("data-ohne-seite", !!an);
 		b.inhalt = (an) => b.toggleAttribute("data-inhalt", !!an);
+		// Vollbild: echtes Vollbild des Browsers, sonst (iPhone kennt es nur für Videos) füllt der Rahmen den Bildschirm
+		// mit einem Knopf zum Beenden. Rückgabe "echt" oder "ersatz". .vollbild(false) beendet beides.
+		const aus = knopf({ art: "standard", groesse: "s", nurIkon: true, ikon: "schliessen", label: "Vollbild beenden", klasse: "b-buehne__aus",
+			onclick: () => b.vollbild(false) });
+		b.append(aus);
+		const ersatz = (an) => {
+			b.toggleAttribute("data-vollbild", an);
+			if (an) aus.focus();
+		};
+		const echtAktiv = () => document.fullscreenElement || document.webkitFullscreenElement;
+		document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && b.hasAttribute("data-vollbild")) ersatz(false); });
+		b.vollbild = async (an = true) => {
+			if (!an) {
+				if (echtAktiv()) { try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch { /* schon beendet */ } }
+				ersatz(false);
+				return null;
+			}
+			const anfordern = rahmen.requestFullscreen || rahmen.webkitRequestFullscreen;
+			if (anfordern) {
+				try { await anfordern.call(rahmen); } catch { /* abgelehnt → Ersatz */ }
+				if (!echtAktiv()) await new Promise((fertig) => setTimeout(fertig, 250));   // ältere Safari: ohne Promise
+				if (echtAktiv()) return "echt";
+			}
+			ersatz(true);
+			return "ersatz";
+		};
 		return b;
 	}
 	// Rangliste (Bestenlisten): spalten [{titel}] für die Werte, eintraege [{platz, name, href, titel, werte: [Text], ich}], rang = Index der Rangspalte

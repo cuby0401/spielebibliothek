@@ -293,8 +293,11 @@ if (migriert) await GameSave.save("spielstand", data);   // umgewandelten Stand 
       WebSockets, Firebase oder PeerJS gehen in der Bibliothek ohnehin nicht (keine Verbindungen ins Internet).</p>
     <h3>Was die Bibliothek für dich macht</h3>
     <ul>
-      <li><strong>Lobby:</strong> Neuen Raum erstellen, mit Raumcode (4 Buchstaben) beitreten oder einen offenen Raum aus der Liste wählen.
-        Dein Spiel startet erst, wenn der Spieler im Raum ist – eine eigene Lobby brauchst du nicht.</li>
+      <li><strong>Lobby:</strong> Seit 1.6.4 gibt es nur noch eine: Wer auf die Kachel deines Spiels tippt, kommt zu „Zusammen spielen“ und
+        wählt „Selbst hosten“ (Gruppe mit deinem Spiel vorgewählt) oder „Beitreten“ (Code, offene Gruppe, Link, QR-Code). In der Gruppe sagen
+        alle „Bereit“, dann startet der Host. „Neue Runde“ beginnt mit denselben Leuten von vorn. Dein Spiel startet erst, wenn die Spieler
+        im Raum sind – eine eigene Lobby brauchst du nicht. Deinen <strong>Entwurf</strong> testest du weiter in der alten Lobby
+        (Raum erstellen, zweiter Tab oder Bots).</li>
       <li><strong>Raum-Karte</strong> neben dem Spiel: Code, Einladungslink, Mitspieler über die Glocke einladen, Spielerliste,
         Host weitergeben, Rauswerfen, Raum verlassen.</li>
       <li><strong>Namen</strong> kommen aus der Bibliothek. Mitspielen kann nur, wer angemeldet ist.</li>

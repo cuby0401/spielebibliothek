@@ -124,7 +124,7 @@
 	--b-text-max: 68ch;
 
 	--b-dauer-kurz: 120ms; --b-dauer-mittel: 200ms; --b-kurve: cubic-bezier(0.2, 0.8, 0.2, 1);
-	--b-ebene-kopf: 50; --b-ebene-menue: 60; --b-ebene-meldung: 90;
+	--b-ebene-kopf: 50; --b-ebene-menue: 60; --b-ebene-vollbild: 70; --b-ebene-meldung: 90;
 }
 [data-dichte="kompakt"] {
 	--b-abstand-1: 3px; --b-abstand-2: 6px; --b-abstand-3: 9px; --b-abstand-4: 12px;
