@@ -1,0 +1,33 @@
+{
+  "title": "Spider",
+  "description": "Die Patience mit zwei Kartenspielen: Baue in zehn Spalten Folgen vom König bis zum Ass in einer Farbe. Wahlweise mit 1, 2 oder 4 Farben. Jeden Tag gibt es dazu ein lösbares Spider, das für alle gleich ist.",
+  "thumbnail": "thumb.svg",
+  "saveVersion": 1,
+  "tags": ["Karten", "Klassiker", "Knobeln", "Täglich"],
+  "leaderboard": {
+    "enabled": true,
+    "rangiertNach": "gewonnen",
+    "order": "desc",
+    "spalten": [
+      { "key": "gewonnen", "label": "Gewonnen" },
+      { "key": "taeglich", "label": "Täglich gelöst" },
+      { "key": "tagesserie", "label": "Längste Tagesserie" },
+      { "key": "besteZeit", "label": "Beste Zeit", "format": "zeit" }
+    ]
+  },
+  "erfolge": [
+    { "id": "erster-sieg", "titel": "Erstes Netz", "beschreibung": "Gewinne ein Spiel" },
+    { "id": "zehn-siege", "titel": "Stammgast", "beschreibung": "Gewinne 10 Spiele" },
+    { "id": "fuenfzig-siege", "titel": "Kartenprofi", "beschreibung": "Gewinne 50 Spiele" },
+    { "id": "hundert-siege", "titel": "Hundert Netze", "beschreibung": "Gewinne 100 Spiele" },
+    { "id": "schnell", "titel": "Flinke Beine", "beschreibung": "Gewinne in unter 8 Minuten" },
+    { "id": "sparsam", "titel": "Sparsam", "beschreibung": "Gewinne mit höchstens 160 Zügen" },
+    { "id": "serie-fuenf", "titel": "Glückssträhne", "beschreibung": "Gewinne 5 freie Spiele hintereinander" },
+    { "id": "zwei-farben", "titel": "Zweifarbig", "beschreibung": "Gewinne mit 2 Farben" },
+    { "id": "vier-farben", "titel": "Meisterspinne", "beschreibung": "Gewinne mit 4 Farben" },
+    { "id": "erste-taegliche", "titel": "Guten Morgen", "beschreibung": "Löse dein erstes tägliches Spider" },
+    { "id": "woche-voll", "titel": "Ganze Woche", "beschreibung": "Löse das tägliche Spider 7 Tage in Folge" },
+    { "id": "monat-voll", "titel": "Unermüdlich", "beschreibung": "Löse das tägliche Spider 30 Tage in Folge" },
+    { "id": "ohne-netz", "titel": "Ohne doppelten Boden", "beschreibung": "Gewinne ohne Rückgängig und ohne Tipp", "geheim": true }
+  ]
+}

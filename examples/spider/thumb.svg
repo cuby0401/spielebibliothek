@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <defs>
+    <pattern id="punkte" width="9" height="9" patternUnits="userSpaceOnUse">
+      <rect width="9" height="9" fill="#ff6b4a"/><circle cx="4.5" cy="4.5" r="1.6" fill="#ffffff" fill-opacity="0.3"/>
+    </pattern>
+  </defs>
+  <rect width="320" height="180" fill="#111113"/>
+  <g font-family="Fredoka, 'Arial Rounded MT Bold', system-ui, sans-serif" font-weight="600">
+    <g>
+      <rect x="40" y="27" width="56" height="78" rx="7" fill="#b9ad94"/>
+      <rect x="40" y="24" width="56" height="78" rx="7" fill="url(#punkte)"/>
+      <rect x="44" y="28" width="48" height="70" rx="5" fill="none" stroke="#fff" stroke-opacity="0.85" stroke-width="1.6"/>
+      <rect x="40" y="39" width="56" height="78" rx="7" fill="#b9ad94"/>
+      <rect x="40" y="36" width="56" height="78" rx="7" fill="url(#punkte)"/>
+      <rect x="44" y="40" width="48" height="70" rx="5" fill="none" stroke="#fff" stroke-opacity="0.85" stroke-width="1.6"/>
+      <rect x="40" y="51" width="56" height="78" rx="7" fill="#b9ad94"/>
+      <rect x="40" y="48" width="56" height="78" rx="7" fill="url(#punkte)"/>
+      <rect x="44" y="52" width="48" height="70" rx="5" fill="none" stroke="#fff" stroke-opacity="0.85" stroke-width="1.6"/>
+      <circle cx="68" cy="87" r="11" fill="#fdf8ec"/>
+      <text x="68" y="92" font-size="15" text-anchor="middle" fill="#ff6b4a">♠</text>
+    </g>
+    <g>
+      <rect x="132" y="27" width="56" height="78" rx="7" fill="#b9ad94"/>
+      <rect x="132" y="24" width="56" height="78" rx="7" fill="#fdf8ec" stroke="#e2d6bd" stroke-width="1.5"/>
+      <text x="143" y="41" font-size="15" text-anchor="middle" fill="#23263a">K</text>
+      <text x="158" y="40" font-size="11" text-anchor="middle" fill="#23263a">♠</text>
+      <rect x="132" y="51" width="56" height="78" rx="7" fill="#b9ad94"/>
+      <rect x="132" y="48" width="56" height="78" rx="7" fill="#fdf8ec" stroke="#e2d6bd" stroke-width="1.5"/>
+      <text x="143" y="65" font-size="15" text-anchor="middle" fill="#23263a">D</text>
+      <text x="158" y="64" font-size="11" text-anchor="middle" fill="#23263a">♠</text>
+      <rect x="132" y="75" width="56" height="78" rx="7" fill="#b9ad94"/>
+      <rect x="132" y="72" width="56" height="78" rx="7" fill="#fdf8ec" stroke="#e2d6bd" stroke-width="1.5"/>
+      <text x="143" y="89" font-size="15" text-anchor="middle" fill="#23263a">B</text>
+      <text x="158" y="88" font-size="11" text-anchor="middle" fill="#23263a">♠</text>
+      <g transform="rotate(-6 166 130)">
+        <rect x="151" y="114" width="30" height="30" rx="9" fill="#23263a"/>
+        <text x="166" y="135" font-size="17" font-weight="700" text-anchor="middle" fill="#fdf8ec">B</text>
+      </g>
+    </g>
+    <g>
+      <rect x="224" y="27" width="56" height="78" rx="7" fill="#b9ad94"/>
+      <rect x="224" y="24" width="56" height="78" rx="7" fill="#fdf8ec" stroke="#e2d6bd" stroke-width="1.5"/>
+      <text x="235" y="41" font-size="15" text-anchor="middle" fill="#e03e3e">10</text>
+      <text x="253" y="40" font-size="11" text-anchor="middle" fill="#e03e3e">♥</text>
+      <rect x="224" y="51" width="56" height="78" rx="7" fill="#b9ad94"/>
+      <rect x="224" y="48" width="56" height="78" rx="7" fill="#fdf8ec" stroke="#e2d6bd" stroke-width="1.5"/>
+      <text x="235" y="65" font-size="15" text-anchor="middle" fill="#e03e3e">9</text>
+      <text x="250" y="64" font-size="11" text-anchor="middle" fill="#e03e3e">♥</text>
+      <circle cx="264" cy="111" r="15" fill="#fde3df"/>
+      <text x="264" y="118" font-size="19" text-anchor="middle" fill="#e03e3e">♥</text>
+    </g>
+  </g>
+</svg>
