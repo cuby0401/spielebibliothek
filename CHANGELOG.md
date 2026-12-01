@@ -24,6 +24,16 @@ Eine Maske für Multiplayer und Vollbild auf dem iPhone. Nach dem Schema eigentl
 - **QR-Code** zum Beitreten in der Gruppe (`GET /api/mp/gruppe/CODE/qr.svg`, nur für Mitglieder, `segno` im Speicher-Dienst).
 - **Meldungen**, wenn jemand der Gruppe beitritt oder sie verlässt. Beendet der Host das Spiel, kommen alle zurück in die Gruppe.
 - Gruppen sind wie Räume offen (Schalter „Bei ‚Offene Gruppen‘ zeigen“), `GET /api/mp/gruppen` listet sie.
+- **Fehler behoben: Die Gruppe hatte im Menü einen anderen Code als im Spiel, und wer ins Menü ging, riss die anderen raus.**
+  Jedes Spiel einer Gruppe lief in einem eigenen Raum mit eigenem Code, jede neue Runde bekam wieder einen neuen. Wer ins Menü
+  zurückging, trennte sich vom Raum – beim Host stand damit das Spiel für alle, weil sein Browser die Regeln rechnet. Neu:
+  - **Nur ein Code.** Spiel-Karte, Adresse (`#/spiel/<id>?gruppe=CODE`), Link, Einladung und `raum.code` im Spiel zeigen den Code
+    der Gruppe. Der Raum des Spiels bleibt intern, die Bibliothek holt ihn aus der Gruppe. Neu laden führt über die Gruppe zurück
+    ins laufende Spiel. Alte Links mit `?raum=` gehen weiter.
+  - **Das Spiel läuft im Hintergrund weiter.** Wer ins Menü, in die Gruppe oder auf eine andere Seite geht, bleibt mit dem Spiel
+    verbunden; „Zum Spiel“ zeigt dieselbe Partie wieder. Endgültig endet es erst mit „Spiel verlassen“ (man bleibt in der Gruppe),
+    „Gruppe verlassen“, einem anderen Spiel, dem nächsten Spiel der Gruppe oder wenn der Host das Spiel beendet.
+  - Wählt der Host ein neues Spiel oder eine neue Runde, wechseln alle Mitglieder mit, auch wer gerade im Menü ist.
 
 ## 1.6.3 – 20.11.2026
 

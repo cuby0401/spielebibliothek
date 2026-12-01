@@ -183,7 +183,9 @@ function mcp(pfad, { methode = "POST", body, token, form } = {}) {
   ok(await bis(A, `!document.getElementById("gruppe-spielen").disabled && document.getElementById("gruppe-status").textContent.includes("Alle sind bereit")`),
     "1.6.4: Mit Bot kann der Host starten, alle sind bereit");
   await eval_(A, `document.getElementById("gruppe-spielen").click(); true`);
-  ok(await bis(A, `location.hash.startsWith("#/spiel/admin1/vier-gewinnt?raum=") && !document.getElementById("mp-karte").hidden`, 15000), "Host tippt „Spielen“: alle wechseln in den Raum");
+  ok(await bis(A, `location.hash === "#/spiel/admin1/vier-gewinnt?gruppe=${gcode}" && !document.getElementById("mp-karte").hidden`, 15000), "Host tippt „Spielen“: alle wechseln ins Spiel, Adresse mit dem Code der Gruppe");
+  ok(await bis(A, `document.getElementById("mp-code").textContent === "${gcode}" && document.getElementById("mp-titel").textContent.startsWith("Gruppe ${gcode}")`),
+    "1.6.4: Im Spiel steht derselbe Code wie in der Gruppe – es gibt nur einen Code");
   ok(await bis(A, `!!document.getElementById("mp-gruppe-zurueck") && document.getElementById("mp-inhalt").textContent.includes("Bot 1 (Mittel)")`),
     "Raum-Karte: Bot aus der Gruppe dabei, „Zurück zur Gruppe“");
   ok(await bisImSpiel(A, `!document.getElementById("neu").hidden && document.getElementById("status").textContent.includes("starte")`), "Host kann mit dem Bot starten");
@@ -192,15 +194,34 @@ function mcp(pfad, { methode = "POST", body, token, form } = {}) {
   await imSpiel(A, `document.querySelector('.feld[data-spalte="3"]').click(); true`);
   ok(await bisImSpiel(A, `document.querySelectorAll('.feld[data-farbe="1"]').length === 1 && document.getElementById("status").textContent.includes("Du bist dran")`, 8000),
     "Der Bot zieht von selbst (im Browser des Hosts)");
-  const raum1 = await eval_(A, `location.hash.split("raum=")[1]`);
+  const raum1 = await eval_(A, `Bridge.mp.raum.code`);
   await eval_(A, `document.getElementById("mp-nochmal").click(); true`);
-  ok(await bis(A, `location.hash.startsWith("#/spiel/admin1/vier-gewinnt?raum=") && !location.hash.endsWith(${JSON.stringify(raum1)}) && !document.getElementById("mp-karte").hidden
-    && document.getElementById("mp-inhalt").textContent.includes("Bot 1 (Mittel)")`, 15000), "1.6.4: „Neue Runde“: frischer Raum mit denselben Leuten samt Bot");
+  ok(await bis(A, `!!Bridge.mp.raum && Bridge.mp.raum.code !== ${JSON.stringify(raum1)} && location.hash === "#/spiel/admin1/vier-gewinnt?gruppe=${gcode}"
+    && !document.getElementById("mp-karte").hidden && document.getElementById("mp-code").textContent === "${gcode}"
+    && document.getElementById("mp-inhalt").textContent.includes("Bot 1 (Mittel)")`, 15000), "1.6.4: „Neue Runde“: frische Partie mit denselben Leuten samt Bot, Code bleibt");
   ok(await bisImSpiel(A, `!document.getElementById("neu").hidden && document.querySelectorAll('.feld[data-farbe]').length === 0`), "Neue Runde beginnt mit leerem Brett");
+  await imSpiel(A, `document.getElementById("neu").click(); true`);
+  ok(await bisImSpiel(A, `document.getElementById("status").textContent.includes("Du bist dran")`), "Neue Runde läuft");
+  await imSpiel(A, `document.querySelector('.feld[data-spalte="2"]').click(); true`);
+  ok(await bisImSpiel(A, `document.querySelectorAll('.feld[data-farbe]').length === 2`, 8000), "Zug und Antwort des Bots");
+  const raum2 = await eval_(A, `Bridge.mp.raum.code`);
   await eval_(A, `document.getElementById("mp-gruppe-zurueck").click(); true`);
   ok(await bis(A, `location.hash === "#/gruppe/${gcode}" && !!document.getElementById("gruppe-zum-spiel")`), "Zurück zur Gruppe: „Ihr spielt Vier gewinnt“ mit „Zum Spiel“");
+  ok(await eval_(A, `!!Bridge.mp.raum && Bridge.mp.raum.code === ${JSON.stringify(raum2)} && !!document.querySelector("#rahmen iframe")`),
+    "1.6.4: Im Menü bleibt das Spiel verbunden und läuft im Hintergrund weiter");
+  await cdp("Page.navigate", { url: G + "/#/" }, A);
+  ok(await bis(A, `!!document.getElementById("gruppe-gruenden") && !!Bridge.mp.raum && Bridge.mp.raum.code === ${JSON.stringify(raum2)}`), "1.6.4: Auch auf der Startseite bleibt das Spiel verbunden");
+  await eval_(A, `document.getElementById("gruppe-gruenden").click(); true`);
+  ok(await bis(A, `location.hash === "#/gruppe/${gcode}" && !!document.getElementById("gruppe-zum-spiel")`), "Startseite → Gruppe");
+  await eval_(A, `document.getElementById("gruppe-zum-spiel").click(); true`);
+  ok(await bis(A, `location.hash === "#/spiel/admin1/vier-gewinnt?gruppe=${gcode}" && !document.getElementById("mp-karte").hidden`), "„Zum Spiel“ führt zurück");
+  ok(await bisImSpiel(A, `document.querySelectorAll('.feld[data-farbe]').length === 2`),
+    "1.6.4: Zurück im Spiel steht dieselbe Partie da (nicht neu geladen)");
+  await eval_(A, `document.getElementById("mp-gruppe-zurueck").click(); true`);
+  ok(await bis(A, `location.hash === "#/gruppe/${gcode}"`), "wieder in der Gruppe");
   await eval_(A, `document.getElementById("gruppe-verlassen").click(); true`);
   ok(await bis(A, `location.hash === "#/" || location.hash === ""`), "Gruppe verlassen: zurück zur Startseite");
+  ok(await bis(A, `!Bridge.mp.raum && !document.querySelector("#rahmen iframe")`), "1.6.4: Mit der Gruppe endet auch das Spiel im Hintergrund");
 
   // 7) MCP: Schlüssel für Claude Code auf der Upload-Seite, Werkzeuge über den MCP-Server
   // Tab A nach vorn: Im Hintergrund-Tab laufen keine Animationen, Dialoge schließen dort nie fertig

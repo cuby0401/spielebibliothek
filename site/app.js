@@ -14,6 +14,7 @@ const ID_MUSTER = /^[a-z0-9][a-z0-9_-]*\/[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const el = (id) => document.getElementById(id);
 let spiele = [];
 let aktuellesSpiel = null;
+let geparkt = null;   // Spiel einer Gruppe, das im Hintergrund weiterläuft, während man im Menü ist (1.6.4): Spiel-ID
 let ichSelbst = null;
 let ich = { player: null, uploader: false, admin: false };
 let einstellungen = { sortierung: "alphabetisch", favoriten: [], grossansicht: false, bestenliste: true };
@@ -486,12 +487,25 @@ async function erfolgeZeigen(spiel) {
 	} catch { box.hidden = true; }
 }
 
-function spielBeenden() {
-	if (aktuellesSpiel === null) return;
+// Spiel verlassen. Das Spiel einer Gruppe läuft dabei im Hintergrund weiter und bleibt mit dem Raum verbunden (1.6.4): Wer ins
+// Menü geht, trennt sonst die anderen – beim Host sogar das ganze Spiel, weil sein Browser die Regeln rechnet. Endgültig endet es
+// erst mit „Raum verlassen“, „Gruppe verlassen“, dem nächsten Spiel der Gruppe oder wenn der Host das Spiel beendet.
+function spielBeenden(endgueltig = false) {
+	if (aktuellesSpiel === null) {
+		if (endgueltig && geparkt !== null) { geparkt = null; Bridge.beenden(); el("rahmen").replaceChildren(); }
+		return;
+	}
 	zeitStop();
 	mpLobbyStoppen();
 	el("mp-karte").hidden = true;
+	const r = Bridge.mp.raum, g = Bridge.gruppe.raum;
+	if (!endgueltig && r && r.gruppe && g && g.code === r.gruppe) {
+		geparkt = aktuellesSpiel;
+		aktuellesSpiel = null;
+		return;
+	}
 	aktuellesSpiel = null;
+	geparkt = null;
 	Bridge.beenden();
 	el("rahmen").replaceChildren(); // laufendes Spiel beenden
 }
@@ -546,15 +560,39 @@ async function zeigeSeite(name) {
 // Upload-Seite (für „Zurück zum Hochladen“ im Entwurf, 1.3.1) – Adresse aus dem Link in der Kopfleiste
 const uploadAdresse = () => (el("upload-link").getAttribute("href") || "").replace(/\/+$/, "");
 
-async function zeigeSpiel(id, entwurfSpiel, eigenerOrdner = null, raumCode = null) {
+async function zeigeSpiel(id, entwurfSpiel, eigenerOrdner = null, raumCode = null, gruppenCode = null) {
 	const spiel = entwurfSpiel || spiele.find((s) => s.id === id && s.complete);
 	if (!spiel) {
 		location.hash = "#/";
 		return;
 	}
+	// Spiel einer Gruppe (1.6.4): Adresse und Anzeige tragen nur den Code der Gruppe, der Raum des Spiels kommt aus der Gruppe
+	let weiter = false;   // geparktes Spiel derselben Runde: nur wieder zeigen, nicht neu starten
+	if (gruppenCode && spiel.multiplayer && !entwurfSpiel) {
+		const mr = Bridge.mp.raum, gr0 = Bridge.gruppe.raum;
+		weiter = geparkt === spiel.id && !!mr && !!gr0 && gr0.code === gruppenCode && !!gr0.aktuell && gr0.aktuell.code === mr.code;
+		if (!weiter) {
+			spielBeenden(true);
+			let g = Bridge.gruppe.raum;
+			if (!g || g.code !== gruppenCode) {
+				if (g) Bridge.gruppe.senden({ t: "verlassen" });   // andere Gruppe per Link geöffnet: die alte richtig verlassen
+				const adresse = location.hash;
+				try { g = await gruppeVerbinden({ code: gruppenCode }); } catch (e) {
+					meldung(e.message, "fehler");
+					if (location.hash === adresse) location.replace("#/zusammen");
+					return;
+				}
+				if (location.hash !== adresse) return;   // inzwischen woanders hin (z. B. die Gruppe hat schon ins Spiel geschickt)
+				g = Bridge.gruppe.raum || g;
+			}
+			if (!g.aktuell || g.aktuell.spiel !== spiel.id) { location.replace(`#/gruppe/${g.code}`); return; }   // Runde vorbei oder anderes Spiel
+			gruppeSpielGesehen = g.aktuell.code;
+			raumCode = g.aktuell.code;
+		}
+	}
 	// Eine Maske (1.6.4): Multiplayer-Spiele gehen über „Zusammen spielen“ (Selbst hosten oder Beitreten), das Spiel ist vorgewählt.
 	// Wer schon in einer Gruppe ist, kommt in die Gruppe; als Host wird das Spiel dort gleich vorgewählt. Entwürfe behalten die Lobby.
-	if (spiel.multiplayer && !entwurfSpiel && !raumCode) {
+	if (spiel.multiplayer && !entwurfSpiel && !raumCode && !weiter) {
 		const g = Bridge.gruppe.raum;
 		if (g) {
 			if (g.host === g.ich && !g.aktuell) Bridge.gruppe.senden({ t: "waehlen", spiel: spiel.id });
@@ -562,6 +600,7 @@ async function zeigeSpiel(id, entwurfSpiel, eigenerOrdner = null, raumCode = nul
 		} else location.replace(`#/zusammen?spiel=${encodeURIComponent(spiel.id)}`);
 		return;
 	}
+	if (!weiter) spielBeenden(true);   // anderes Spiel: das bisherige (auch eines im Hintergrund) endet
 	const eh = el("entwurf-hinweis");
 	eh.hidden = !entwurfSpiel && !spiel.offline;
 	if (!entwurfSpiel && spiel.offline) {
@@ -600,6 +639,13 @@ async function zeigeSpiel(id, entwurfSpiel, eigenerOrdner = null, raumCode = nul
 	if (!entwurfSpiel) zeitStart(spiel.id);
 	el("mp-karte").hidden = true;
 	el("buehne").inhalt(false);
+	if (weiter) {   // aus dem Menü zurück ins laufende Spiel der Gruppe: Verbindung und Spiel sind noch da (1.6.4)
+		geparkt = null;
+		mpAnbinden(spiel);
+		const f = el("rahmen").querySelector("iframe");
+		if (f) f.focus();
+		return;
+	}
 	if (spiel.multiplayer) { mpLobby(spiel, raumCode); return; }   // erst Lobby, dann Spiel (1.6.0)
 	try {
 		const iframe = await Bridge.starten(spiel, el("rahmen"));
@@ -629,8 +675,13 @@ function route() {
 	bisherigeRoute = location.hash;
 	const ent = location.hash.match(/^#\/entwurf\/([a-z0-9][a-z0-9_-]*)\/([A-Za-z0-9][A-Za-z0-9._-]*)$/);
 	if (ent) { letzteRoute = location.hash; return zeigeEntwurf(ent[1], ent[2]); }
-	const m = location.hash.match(/^#\/spiel\/([^?]+)(?:\?raum=([A-Za-z]{4}))?$/);
-	if (m && ID_MUSTER.test(m[1])) { letzteRoute = location.hash; return zeigeSpiel(m[1], null, null, m[2] ? m[2].toUpperCase() : null); }
+	// ?gruppe=CODE (1.6.4): Spiel einer Gruppe – nur ein Code nach außen; ?raum=CODE: Raum ohne Gruppe (und alte Links)
+	const m = location.hash.match(/^#\/spiel\/([^?]+)(?:\?(raum|gruppe)=([A-Za-z]{4}))?$/);
+	if (m && ID_MUSTER.test(m[1])) {
+		letzteRoute = location.hash;
+		const code = m[3] ? m[3].toUpperCase() : null;
+		return zeigeSpiel(m[1], null, null, m[2] === "raum" ? code : null, m[2] === "gruppe" ? code : null);
+	}
 	const gr = location.hash.match(/^#\/gruppe\/(neu|[A-Za-z]{4})(?:\?spiel=([^&]+))?$/);
 	if (gr) { gruppeCode = gr[1] === "neu" ? null : gr[1].toUpperCase(); gruppeNeuSpiel = gr[2] ? decodeURIComponent(gr[2]) : null; return zeigeSeite("gruppe"); }
 	const zu = location.hash.match(/^#\/zusammen(?:\?spiel=([^&]+))?$/);
@@ -678,8 +729,8 @@ function mpLobby(spiel, code = null) {
 	Bridge.mp.trennen();
 	el("mp-karte").hidden = true;
 	el("buehne").inhalt(true);   // Lobby statt Spiel: kein leerer Spielrahmen darunter (1.6.2)
-	if (!mpIstEntwurf(spiel) && location.hash.includes("?raum=")) history.replaceState(null, "", `#/spiel/${spiel.id}`);
 	if (code) { mpBeitreten(spiel, { code }); return; }
+	if (!mpIstEntwurf(spiel) && /\?(raum|gruppe)=/.test(location.hash)) history.replaceState(null, "", `#/spiel/${spiel.id}`);
 	const feld = UI.feld({ label: "Raumcode", platzhalter: "z. B. KXRT", max: 4 });
 	const beitreten = () => {
 		const c = (feld.wert || "").trim().toUpperCase();
@@ -705,34 +756,51 @@ async function mpBeitreten(spiel, wie) {
 	mpLobbyStoppen();
 	el("buehne").inhalt(true);
 	el("rahmen").replaceChildren(UI.laden({ label: wie.neu ? "Raum wird erstellt …" : "Raum wird betreten …" }));
+	const gruppe = Bridge.gruppe.raum;   // Raum aus einer Gruppe: bei Fehlern zurück in die Gruppe statt in die Lobby (1.6.4)
+	const zurueck = () => {
+		if (gruppe && Bridge.gruppe.raum && Bridge.gruppe.raum.code === gruppe.code && !mpIstEntwurf(spiel)) location.replace(`#/gruppe/${gruppe.code}`);
+		else mpLobby(spiel);
+	};
 	try {
 		await Bridge.mp.verbinden(spiel.id, wie);
 	} catch (e) {
 		if (aktuellesSpiel !== spiel.id) return;
 		meldung(e.message, "fehler");
-		mpLobby(spiel);
+		zurueck();
 		return;
 	}
 	if (aktuellesSpiel !== spiel.id) { Bridge.mp.trennen(); return; }
-	Bridge.mp.beiRaum = (r) => { if (aktuellesSpiel === spiel.id) mpKarteZeigen(spiel, r); };
-	Bridge.mp.beiVerbindung = (ok) => { const h = el("mp-verbindung"); if (h) h.hidden = ok; };
-	Bridge.mp.beiFehler = (text) => meldung(text, "fehler");
-	Bridge.mp.beiEnde = (code, text) => {
-		if (aktuellesSpiel !== spiel.id) return;
-		if (code !== 1000 && text) meldung(text, code === 4000 ? "" : "fehler");
-		mpLobby(spiel);
-	};
-	const r = Bridge.mp.raum;
-	mpKarteZeigen(spiel, r);
-	// Neu laden führt zurück in denselben Raum
-	if (!mpIstEntwurf(spiel)) history.replaceState(null, "", `#/spiel/${spiel.id}?raum=${r.code}`);
+	mpAnbinden(spiel);
 	el("buehne").inhalt(false);
 	try {
 		const iframe = await Bridge.starten(spiel, el("rahmen"));
 		iframe.focus();
 	} catch (e) {
-		if (!(e instanceof Bridge.SitzungAbgelaufen)) { meldung("Das Spiel konnte nicht gestartet werden: " + e.message, "fehler"); mpLobby(spiel); }
+		if (!(e instanceof Bridge.SitzungAbgelaufen)) {
+			meldung("Das Spiel konnte nicht gestartet werden: " + e.message, "fehler");
+			if (Bridge.mp.raum && Bridge.mp.raum.gruppe) { spielBeenden(true); location.replace(`#/gruppe/${Bridge.gruppe.raum ? Bridge.gruppe.raum.code : ""}`); }
+			else mpLobby(spiel);
+		}
 	}
+}
+
+// Verbundenen Raum an die Spielansicht hängen: Raum-Karte, Meldungen, Adresse. Auch beim Zurückkommen ins geparkte Spiel (1.6.4).
+function mpAnbinden(spiel) {
+	Bridge.mp.beiRaum = (r) => { if (aktuellesSpiel === spiel.id) mpKarteZeigen(spiel, r); };
+	Bridge.mp.beiVerbindung = (ok) => { const h = el("mp-verbindung"); if (h) h.hidden = ok; };
+	Bridge.mp.beiFehler = (text) => meldung(text, "fehler");
+	Bridge.mp.beiEnde = (code, text) => {
+		if (geparkt === spiel.id) { spielBeenden(true); if (code !== 1000 && text) meldung(text, "fehler"); return; }   // im Menü rausgeworfen o. Ä.
+		if (aktuellesSpiel !== spiel.id) return;
+		if (code !== 1000 && text) meldung(text, code === 4000 ? "" : "fehler");
+		const g = Bridge.gruppe.raum;
+		if (g && !mpIstEntwurf(spiel)) { spielBeenden(true); location.replace(`#/gruppe/${g.code}`); return; }   // Raum verlassen: man bleibt in der Gruppe
+		mpLobby(spiel);
+	};
+	const r = Bridge.mp.raum;
+	mpKarteZeigen(spiel, r);
+	// Neu laden führt zurück in denselben Raum – im Spiel einer Gruppe über den Code der Gruppe (1.6.4)
+	if (!mpIstEntwurf(spiel)) history.replaceState(null, "", `#/spiel/${spiel.id}` + (r.gruppe ? `?gruppe=${r.gruppe}` : `?raum=${r.code}`));
 }
 
 async function mpEinladen(spiel, r, url = `/api/mp/${idPfad(spiel.id)}/einladen`, wohin = "in diesen Raum") {
@@ -762,10 +830,12 @@ async function mpEinladen(spiel, r, url = `/api/mp/${idPfad(spiel.id)}/einladen`
 
 function mpKarteZeigen(spiel, r) {
 	if (!r) return;
-	const link = `${location.origin}/#/spiel/${spiel.id}?raum=${r.code}`;
+	// Spiel einer Gruppe (1.6.4): nach außen nur der Code der Gruppe – Link, Einladung und Anzeige führen in die Gruppe
+	const g = r.gruppe && Bridge.gruppe.raum && Bridge.gruppe.raum.code === r.gruppe ? Bridge.gruppe.raum : null;
+	const link = r.gruppe ? `${location.origin}/#/gruppe/${r.gruppe}` : `${location.origin}/#/spiel/${spiel.id}?raum=${r.code}`;
 	el("mp-inhalt").replaceChildren(mpRaumInhalt(r, {
-		senden: (n) => Bridge.mp.senden(n), link,
-		einladen: r.entwurf ? null : () => mpEinladen(spiel, r),
+		senden: (n) => Bridge.mp.senden(n), link, code: r.gruppe || r.code,
+		einladen: r.entwurf ? null : g ? () => mpEinladen(null, Bridge.gruppe.raum, "/api/mp/gruppe/einladen", "in diese Gruppe") : () => mpEinladen(spiel, r),
 		gruppe: r.gruppe ? UI.knopf({ art: "standard", groesse: "s", ikon: "personen", text: "Zurück zur Gruppe", id: "mp-gruppe-zurueck", href: `#/gruppe/${r.gruppe}` }) : null,
 		// „Nochmal“ (1.6.4): frischer Raum für dasselbe Spiel, alle aus der Gruppe wechseln mit
 		nochmal: r.gruppe && r.host === r.ich && Bridge.gruppe.raum && Bridge.gruppe.raum.code === r.gruppe && Bridge.gruppe.raum.host === Bridge.gruppe.raum.ich
@@ -775,9 +845,9 @@ function mpKarteZeigen(spiel, r) {
 				}
 			} }) : null,
 		offenSchalter: !r.gruppe,
-		verlassenText: "Raum verlassen", verlassenId: "mp-verlassen",
+		verlassenText: r.gruppe ? "Spiel verlassen" : "Raum verlassen", verlassenId: "mp-verlassen",
 	}));
-	el("mp-titel").textContent = `Raum ${r.code} · ${r.spieler.filter((s) => s.verbunden && !s.zuschauer).length}/${r.max}`;
+	el("mp-titel").textContent = `${r.gruppe ? "Gruppe " + r.gruppe : "Raum " + r.code} · ${r.spieler.filter((s) => s.verbunden && !s.zuschauer).length}/${r.max}`;
 	el("mp-karte").hidden = false;
 }
 
@@ -815,8 +885,8 @@ function mpRaumInhalt(r, o) {
 		eintraege: [{ titel: "Schwierigkeit" }, ...stufen.map((st) => ({ text: st[0].toUpperCase() + st.slice(1), onclick: () => o.senden({ t: "bot", stufe: st }) }))] }) : null;
 	return UI.stapel([
 		verbindung,
-		UI.leiste([UI.code(r.code, { gross: true, id: r.art === "gruppe" ? "gruppe-code" : "mp-code" }),
-			UI.knopf({ art: "standard", groesse: "s", ikon: "kopieren", text: "Code", label: "Code kopieren", onclick: () => kopieren(r.code, "Code kopiert.") })]),
+		UI.leiste([UI.code(o.code || r.code, { gross: true, id: r.art === "gruppe" ? "gruppe-code" : "mp-code" }),
+			UI.knopf({ art: "standard", groesse: "s", ikon: "kopieren", text: "Code", label: "Code kopieren", onclick: () => kopieren(o.code || r.code, "Code kopiert.") })]),
 		UI.leiste([
 			UI.knopf({ art: "standard", groesse: "s", ikon: "extern", text: "Link kopieren", id: r.art === "gruppe" ? "gruppe-link" : null,
 				onclick: () => kopieren(o.link, "Einladungslink kopiert.") }),
@@ -914,18 +984,31 @@ function gruppeVerbinden(wie) {
 	gruppeLeute = null;
 	Bridge.gruppe.beiRaum = (r) => {
 		gruppeMeldungen(r);
+		// Läuft gerade ein Spiel dieser Gruppe bei mir (sichtbar oder im Hintergrund)?
+		const unserSpiel = () => !!Bridge.mp.raum && Bridge.mp.raum.gruppe === r.code;
 		if (r.aktuell && r.aktuell.code !== gruppeSpielGesehen) {
-			const erstes = gruppeSpielGesehen === null && !wie.neu && location.hash.startsWith("#/spiel/");
+			// Adresse trägt nur den Code der Gruppe (1.6.4) – auch „Neue Runde“ hat dieselbe Adresse, darum route() statt hashchange
+			const ziel = `#/spiel/${r.aktuell.spiel}?gruppe=${r.code}`;
+			// Wer nach Neu laden schon auf dem Spiel steht, bleibt – zeigeSpiel holt sich den Raum selbst
+			const erstes = gruppeSpielGesehen === null && !wie.neu && location.hash.startsWith(`#/spiel/${r.aktuell.spiel}`);
 			gruppeSpielGesehen = r.aktuell.code;
-			const ziel = `#/spiel/${r.aktuell.spiel}?raum=${r.aktuell.code}`;
-			// Wer schon im Spiel der Gruppe ist (z. B. nach Neu laden), bleibt; sonst geht es ins neue Spiel
-			if (!erstes && location.hash !== ziel) { meldung(`Weiter geht's mit „${r.aktuell.titel}“.`, "erfolg"); location.hash = ziel; return; }
+			if (!erstes) {
+				// Jedes Mitglied wechselt mit, auch wer gerade im Menü ist – egal ob es den Host noch sieht
+				meldung(`Weiter geht's mit „${r.aktuell.titel}“.`, "erfolg");
+				if (unserSpiel() || geparkt !== null) spielBeenden(true);   // alte Runde endet
+				if (location.hash !== ziel) location.hash = ziel; else route();
+				return;
+			}
 		}
 		if (!r.aktuell && gruppeSpielGesehen) {
-			// Host hat das Spiel beendet: wer noch in dessen Raum ist, kommt zurück in die Gruppe (1.6.4)
-			const imRaum = location.hash.endsWith(`?raum=${gruppeSpielGesehen}`);
+			// Host hat das Spiel beendet: wer es noch offen hat (sichtbar oder im Hintergrund), kommt zurück in die Gruppe (1.6.4)
 			gruppeSpielGesehen = null;
-			if (imRaum) { meldung("Der Host hat das Spiel beendet."); location.hash = `#/gruppe/${r.code}`; return; }
+			if (unserSpiel() || geparkt !== null) {
+				const sichtbar = aktuellesSpiel !== null;
+				spielBeenden(true);
+				meldung("Der Host hat das Spiel beendet.");
+				if (sichtbar) { location.hash = `#/gruppe/${r.code}`; return; }
+			}
 		}
 		if (location.hash.startsWith("#/gruppe/") && el("gruppe-seite")) gruppeZeigen(r);
 	};
@@ -934,6 +1017,7 @@ function gruppeVerbinden(wie) {
 	Bridge.gruppe.beiEnde = (code, text) => {
 		gruppeSpielGesehen = null;
 		gruppeLeute = null;
+		if (geparkt !== null) spielBeenden(true);   // Gruppe verlassen: das Spiel im Hintergrund endet mit
 		if (code !== 1000 && text) meldung(text, "fehler");
 		if (location.hash.startsWith("#/gruppe/")) location.hash = code === 1000 ? "#/" : "#/zusammen";   // selbst verlassen → Übersicht
 	};
@@ -999,7 +1083,7 @@ function gruppeZeigen(r) {
 	const teile = [];
 	if (r.aktuell) {
 		teile.push(UI.hinweis({ art: "akzent", titel: `Ihr spielt „${r.aktuell.titel}“`, text: istHost ? "Such unten ein anderes Spiel aus, um zu wechseln." : "Der Host kann jederzeit ein anderes Spiel aussuchen.",
-			aktion: UI.leiste([UI.knopf({ art: "primaer", groesse: "s", ikon: "spielen", text: "Zum Spiel", id: "gruppe-zum-spiel", href: `#/spiel/${r.aktuell.spiel}?raum=${r.aktuell.code}` }),
+			aktion: UI.leiste([UI.knopf({ art: "primaer", groesse: "s", ikon: "spielen", text: "Zum Spiel", id: "gruppe-zum-spiel", href: `#/spiel/${r.aktuell.spiel}?gruppe=${r.code}` }),
 				istHost ? UI.knopf({ art: "standard", groesse: "s", text: "Spiel beenden", id: "gruppe-beenden", onclick: () => Bridge.gruppe.senden({ t: "zurueck" }) }) : null].filter(Boolean)) }));
 	}
 	// Gewähltes Spiel mit Start (Host) bzw. „Bereit“ (alle anderen)

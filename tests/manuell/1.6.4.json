@@ -152,6 +152,53 @@
     "A ist Host einer Gruppe, geht zur Übersicht und tippt die Kachel eines anderen Multiplayer-Spiels an."
    ],
    "erwartet": "A landet wieder in seiner Gruppe, das angetippte Spiel ist dort vorgewählt. Es entsteht keine zweite Gruppe."
+  },
+  {
+   "id": "ein-code",
+   "bereich": "Multiplayer",
+   "titel": "Ein Code für Gruppe und Spiel",
+   "schritte": [
+    "A gründet eine Gruppe mit „Vier gewinnt“ und merkt sich den Code.",
+    "B tritt mit dem Code bei und tippt „Bereit“.",
+    "A tippt „Spielen“.",
+    "Beide schauen auf die Karte rechts neben dem Spiel und in die Adresszeile.",
+    "A tippt „Neue Runde“."
+   ],
+   "erwartet": "Im Spiel steht „Gruppe <Code>“ mit genau dem Code der Gruppe, die Adresse endet auf „?gruppe=<Code>“. Nach „Neue Runde“ bleibt der Code gleich. Nirgends taucht ein zweiter Code auf."
+  },
+  {
+   "id": "host-im-menue",
+   "bereich": "Multiplayer",
+   "titel": "Host geht ins Menü, das Spiel läuft weiter",
+   "schritte": [
+    "A und B spielen in einer Gruppe „Vier gewinnt“ gegeneinander, beide haben schon einen Zug gemacht.",
+    "A (Host) tippt „Zurück zur Gruppe“ und danach oben auf „Übersicht“.",
+    "B macht einen Zug.",
+    "A tippt auf der Startseite auf „Gruppe <Code>“ und dann auf „Zum Spiel“."
+   ],
+   "erwartet": "B bleibt die ganze Zeit verbunden, bei A steht nie „Verbindung weg“ und der Host wechselt nicht. B kann weiterziehen, sobald A dran war. A sieht nach „Zum Spiel“ dieselbe Partie mit allen Zügen, nichts wird neu geladen."
+  },
+  {
+   "id": "neues-spiel-aus-menue",
+   "bereich": "Multiplayer",
+   "titel": "Neues Spiel holt auch die im Menü ab",
+   "schritte": [
+    "A und B spielen in einer Gruppe.",
+    "B geht über „Zurück zur Gruppe“ in die Gruppe und dann zur Übersicht.",
+    "A geht in die Gruppe, wählt ein anderes Multiplayer-Spiel und tippt „Jetzt wechseln“."
+   ],
+   "erwartet": "B wird von der Übersicht aus automatisch ins neue Spiel gebracht (Meldung „Weiter geht's mit …“) und spielt mit, ohne etwas anzutippen. Der Code bleibt derselbe."
+  },
+  {
+   "id": "spiel-verlassen",
+   "bereich": "Multiplayer",
+   "titel": "„Spiel verlassen“ lässt einen in der Gruppe",
+   "schritte": [
+    "A und B spielen in einer Gruppe.",
+    "B tippt in der Karte neben dem Spiel auf „Spiel verlassen“.",
+    "A wählt danach in der Gruppe ein neues Spiel und startet es."
+   ],
+   "erwartet": "B landet in der Gruppe, nicht in einer Lobby, und ist weiter Mitglied. Beim neuen Spiel ist B wieder automatisch dabei. Erst „Gruppe verlassen“ trennt B ganz."
   }
  ]
 }

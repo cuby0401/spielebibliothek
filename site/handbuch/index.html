@@ -412,7 +412,9 @@ frist(zustand) {
     <h3>Gruppen</h3>
     <p>Spieler können auf der Startseite mit <strong>„Zusammen spielen“</strong> eine Gruppe gründen und den Link verschicken. Der Host der Gruppe sucht
       ein Spiel aus, und alle landen automatisch in einem Raum dafür, die Bots der Gruppe auch. Für dich ändert sich nichts. Dein Spiel muss nur
-      die richtige Spielerzahl in der <code>game.json</code> haben, und wer Bots in Gruppen erlauben will, braucht <code>bots</code>.</p>
+      die richtige Spielerzahl in der <code>game.json</code> haben, und wer Bots in Gruppen erlauben will, braucht <code>bots</code>.
+      In einer Gruppe ist <code>raum.code</code> der Code der Gruppe – er bleibt bei „Neue Runde“ und beim nächsten Spiel gleich, taugt also
+      nicht als Kennung einer Partie.</p>
     <h3>Der Raum</h3>
 <pre><code>const raum = spiel.raum;   // oder: const raum = await GameSave.multiplayer.raum();
 raum.code; raum.ich; raum.host; raum.istHost; raum.zuschauer; raum.min; raum.max;
