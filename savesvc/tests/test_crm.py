@@ -52,7 +52,7 @@ def test_admin_felder_nie_bei_der_person_selbst(client, upload):  # noqa: F811
 
 def test_mein_konto_aendern(client):
     h = client.als(SPIELER1)
-    r = client.patch("/api/mein/konto", json={"anzeigename": "  Nick  ", "geburtstag": "1995-04-01", "datenschutz": True, "status": "admin"}, headers=h)
+    r = client.patch("/api/mein/konto", json={"anzeigename": "  Nick  ", "geburtstag": "2000-01-01", "datenschutz": True, "status": "admin"}, headers=h)
     assert r.status_code == 200 and r.json()["anzeigename"] == "Nick" and r.json()["status"] == "aktiv"   # Status nicht änderbar
     assert r.json()["datenschutz_bestaetigt"]
     assert client.patch("/api/mein/konto", json={"geburtstag": "3000-01-01"}, headers=h).status_code == 422

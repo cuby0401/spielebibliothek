@@ -294,7 +294,7 @@ SEITEN_REG["antraege"] = async (c) => {
 			if (fehlt) await UI.hinweisDialog({ titel: "Nicht alle Bilder angefügt", text: `${fehlt} Bild(er) konnten nicht angefügt werden. Du kannst sie in der Anfrage (Öffnen) noch einmal anfügen.` });
 			meldung(r.an && r.an !== "admin"
 				? `Anfrage verschickt – sie geht an ${r.an === ich.player ? "dich als Entwickler (unter „Meine Spiele“)" : anzeige(r.an) + ", den Entwickler des Spiels"}. Antwort und Status erscheinen hier.`
-				: "Anfrage verschickt – Admin bekommt sie. Antwort und Status erscheinen hier.", "erfolg");
+				: "Anfrage verschickt – der Admin bekommt sie. Antwort und Status erscheinen hier.", "erfolg");
 			c.replaceChildren(); SEITEN_REG["antraege"](c);
 		} catch (f) { fehlerZeigen(f); }
 	} });

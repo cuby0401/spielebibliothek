@@ -189,7 +189,7 @@
       ],
       "erwartet": "Alle Personen sind da. Du bist Admin. Spieler 1 und Spieler 2 sind Entwickler (ebenso jeder, der schon einen eigenen Spieleordner hat), Spieler 2 zusätzlich Tester. Alle anderen sind Spieler. Wer sich schon angemeldet hat, ist „aktiv“.",
       "neuAb": "2026-11-08T09:45:00+00:00",
-      "hinweis": "Nachtest: Am 08.11. fehlte bei Spieler 2 die Rolle Tester. Der Testserver wird dafür frisch aus den Live-Daten aufgebaut, Spieler 2 bekommt die Rolle dabei automatisch.",
+      "hinweis": "Nachtest: Vorher fehlte bei Spieler 2 die Rolle Tester. Der Testserver wird dafür frisch aus den Live-Daten aufgebaut, Spieler 2 bekommt die Rolle dabei automatisch.",
       "nurAdmin": true
     },
     {

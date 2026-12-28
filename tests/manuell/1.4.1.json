@@ -79,7 +79,7 @@
         "Unter den Stammdaten die Zeile „Angelegt … von … · erste Anmeldung …“ anschauen.",
         "Dasselbe bei Spieler 2, Spieler 3 und dir."
       ],
-      "erwartet": "Überall steht „von admin1“, nicht mehr „von übernahme“. Angelegt: Spieler 1 und Spieler 2 06.11.2026, Spieler 3 05.11.2026, du 05.11.2026 (der Tag der ersten Aktivität, früher reichen die Aufzeichnungen nicht). „Erste Anmeldung“ ist nie später als die erste Aktivität. Bei Spieler 3 steht jetzt auch eine erste Anmeldung (vorher leer).",
+      "erwartet": "Überall steht „von admin1“, nicht mehr „von übernahme“. Bei „Angelegt“ steht jeweils der Tag der ersten Aktivität (früher reichen die Aufzeichnungen nicht). „Erste Anmeldung“ ist nie später als die erste Aktivität. Bei Spieler 3 steht jetzt auch eine erste Anmeldung (vorher leer).",
       "nurAdmin": true,
       "neuAb": "2026-11-09T12:46:59+00:00",
       "hinweis": "Carl und Djamal haben in der Bibliothek noch nie etwas getan, deshalb kennt die Bibliothek für sie nur den 08.11.2026. Das korrigierst du im nächsten Test selbst."

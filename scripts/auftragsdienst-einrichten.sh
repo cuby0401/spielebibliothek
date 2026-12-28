@@ -1,10 +1,10 @@
 #!/bin/sh
 # Auftragsdienst auf dem Server einrichten (einmalig, vom Mac aus) – Zentrale 1.3.0. Server und Pfade aus lokal.env (SERVER_ORT).
-# Legt /etc/cron.d/spielebibliothek-auftragsdienst an: startet scripts/auftragsdienst.py jede Minute ALS Admin (nicht als root).
-# Eine eigene crontab darf Admin auf UGOS nicht anlegen (/var/spool/cron gehört root) – deshalb einmal sudo.
+# Legt /etc/cron.d/spielebibliothek-auftragsdienst an: startet scripts/auftragsdienst.py jede Minute ALS Server-Admin (nicht als root).
+# Eine eigene crontab darf er auf UGOS nicht anlegen (/var/spool/cron gehört root) – deshalb einmal sudo.
 # Auf der Docker-VM gibt es sudo ohne Passwort. Die Pfade bekommt der Dienst über die Umgebung (SB_LIVE …).
 #
-#   sh scripts/auftragsdienst-einrichten.sh            einrichten (NAS: fragt einmal nach dem Passwort von Admin)
+#   sh scripts/auftragsdienst-einrichten.sh            einrichten (NAS: fragt einmal nach dem Passwort des Server-Admins)
 #   sh scripts/auftragsdienst-einrichten.sh --aus      wieder austragen
 #
 # Im normalen Terminal ausführen (nicht über „!“ in Claude Code) – sudo braucht eine Passwort-Eingabe.
@@ -24,7 +24,7 @@ fi
 ssh -t -o LogLevel=ERROR "$SERVER" "
 	set -e
 	[ -f $SB_STACK/scripts/auftragsdienst.py ] || { echo '✗ Erst Zentrale 1.3.0 live einspielen.'; exit 1; }
-	printf '%s\n' '# Spielebibliothek: Auftragsdienst (scripts/auftragsdienst.py, Zentrale 1.3.0) – läuft als Admin' '$ZEILE' | sudo tee $DATEI >/dev/null
+	printf '%s\n' '# Spielebibliothek: Auftragsdienst (scripts/auftragsdienst.py, Zentrale 1.3.0) – läuft als Server-Admin' '$ZEILE' | sudo tee $DATEI >/dev/null
 	sudo chown root:root $DATEI && sudo chmod 644 $DATEI
 	echo; cat $DATEI
 "

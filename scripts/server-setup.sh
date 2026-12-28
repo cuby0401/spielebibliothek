@@ -10,17 +10,17 @@
 #   /mnt/nas/games/spiele                       Spiele – SMB-Freigabe „games“ der NAS (NIE NFS: hat die NAS schon abstürzen lassen)
 #   /opt/stacks/spielebibliothek-daten/data     saves.db, backup/          – lokal, savesvc (UID 10022)
 #   /opt/stacks/spielebibliothek-daten/upload   upload.db, geheimnis       – lokal, Upload-Dienst (UID 10021)
-#   /opt/stacks/spielebibliothek(-releases|-quelle|-probe|-tests)           – lokal, Admin
+#   /opt/stacks/spielebibliothek(-releases|-quelle|-probe|-tests)           – lokal, Server-Admin
 #
 # SMB kennt keine ACLs: Alle Dateien der Freigabe erscheinen als UID/GID 10021 mit 0770/0660. Der Upload-Dienst (10021) schreibt,
 # Caddy und Speicher-Dienst lesen über die Gruppe 10021 (group_add in compose.yaml, Ordner dort nur lesend eingebunden).
-# Admin kommt ebenfalls in die Gruppe (deploy.sh --examples).
+# Der Server-Admin kommt ebenfalls in die Gruppe (deploy.sh --examples).
 #
 # Dazu der Cron-Job für die nächtliche Sicherung auf die NAS (scripts/sicherung-export.sh, 01:50 – vor borgmatic um 02:00).
 
 set -eu
 NAS_LAN="${1:-}"
-ADMIN="${SUDO_USER:-sebi}"
+SERVER_NUTZER="${SUDO_USER:-sebi}"   # NAME-OK (Konto auf dem Server)
 STACKS=/opt/stacks
 DATEN=$STACKS/spielebibliothek-daten
 MNT=/mnt/nas/games
@@ -40,9 +40,9 @@ systemctl enable --now cron >/dev/null 2>&1 || true
 
 # Gruppe 10021 für den Lesezugriff auf die Spiele
 getent group 10021 >/dev/null || groupadd -g 10021 "$GRUPPE"
-id -nG "$ADMIN" | tr ' ' '\n' | grep -qx "$(getent group 10021 | cut -d: -f1)" || usermod -aG 10021 "$ADMIN"
+id -nG "$SERVER_NUTZER" | tr ' ' '\n' | grep -qx "$(getent group 10021 | cut -d: -f1)" || usermod -aG 10021 "$SERVER_NUTZER"
 
-# SMB-Freigabe „games“ (Muster wie admin-brain in /etc/fstab)
+# SMB-Freigabe „games“ (Eintrag in /etc/fstab)
 mkdir -p "$MNT"
 ZEILE="//$NAS_LAN/games $MNT cifs credentials=$CRED,uid=10021,gid=10021,file_mode=0660,dir_mode=0770,vers=3.0,_netdev,nofail 0 0"
 if ! grep -q " $MNT cifs " /etc/fstab; then
@@ -55,7 +55,7 @@ mountpoint -q "$MNT" || mount "$MNT"
 
 # Lokale Ordner: Datenbanken und Stack
 mkdir -p "$DATEN/data/backup" "$DATEN/upload" "$STACKS/spielebibliothek-tests"
-chown "$ADMIN:$ADMIN" "$STACKS" "$DATEN" "$STACKS/spielebibliothek-tests"
+chown "$SERVER_NUTZER:$SERVER_NUTZER" "$STACKS" "$DATEN" "$STACKS/spielebibliothek-tests"
 chmod 755 "$STACKS"; chmod 750 "$DATEN"
 setfacl -m u:10021:x,u:10022:x "$DATEN"
 acl() { # acl <ordner> <acl-einträge> – wie nas-setup.sh: Default-ACLs, damit die umask der Container nichts verbiegt
@@ -63,11 +63,11 @@ acl() { # acl <ordner> <acl-einträge> – wie nas-setup.sh: Default-ACLs, damit
 	setfacl -R -m "$2,o::---" "$1"
 	setfacl -R -d -m "$2,o::---" "$1"
 }
-acl "$DATEN/data"   "u:$ADMIN:rwX,u:10022:rwX"
-acl "$DATEN/upload" "u:$ADMIN:rwX,u:10021:rwX"
+acl "$DATEN/data"   "u:$SERVER_NUTZER:rwX,u:10022:rwX"
+acl "$DATEN/upload" "u:$SERVER_NUTZER:rwX,u:10021:rwX"
 # Testergebnisse der Probe: Speicher-Dienst der Probe schreibt (teststand.sh macht den Ordner selbst a+rwX)
 for d in spielebibliothek spielebibliothek-releases spielebibliothek-quelle spielebibliothek-probe; do
-	mkdir -p "$STACKS/$d"; chown "$ADMIN:$ADMIN" "$STACKS/$d"
+	mkdir -p "$STACKS/$d"; chown "$SERVER_NUTZER:$SERVER_NUTZER" "$STACKS/$d"
 done
 
 # Nächtliche Sicherung auf die NAS (vor borgmatic, das /volume1/games zu Hetzner sichert)

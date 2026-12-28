@@ -13,7 +13,7 @@ Sicherheit (warum so umständlich, siehe auch docs/cloudflare-abgleich.md):
   - Geschrieben wird nur eine wiederverwendbare Richtlinie mit genau dem erwarteten Namen, Aktion „allow“ und
     ausschließlich E-Mail-Regeln. Alles andere bricht ab – solche Richtlinien bitte von Hand pflegen.
   - Vor dem Schreiben: Anzeige aller Änderungen, Bestätigung mit „ja“, Sicherung als JSON in
-    ~/Library/Application Support/spielebibliothek/cloudflare/. Admins (admin1) werden nie entfernt, eine Richtlinie wird nie
+    ~/Library/Application Support/spielebibliothek/cloudflare/. Admins (`ADMINS`) werden nie entfernt, eine Richtlinie wird nie
     leer, mehr als 3 Entfernungen auf einmal nur mit --viele.
   - Danach: Richtlinie neu lesen und prüfen, dass genau die gewünschten E-Mails drinstehen und sich sonst nichts geändert hat.
 """

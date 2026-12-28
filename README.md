@@ -3,7 +3,7 @@
 Bibliothek für kleine Browser-Spiele der Kollegen, selbst gehostet: Docker-VM für die Dienste, die Spiele liegen auf einer NAS.
 Spielen unter `games.cuby0401.uk`, Spieldateien unter `play.cuby0401.uk` (eigener Origin), Hochladen unter `upload.cuby0401.uk`.
 
-Die **Spezifikation** steht im Obsidian-Vault `admin-brain` unter `Projekte/Spielebibliothek.md`
+Die **Spezifikation** steht im privaten Vault des Besitzers
 (Ziel, Entscheidungen, Architektur, Sicherheit, Betrieb, Umsetzungsplan). Dieses Repo enthält nur den Code.
 
 ## Aufbau
@@ -50,7 +50,7 @@ Die Zentrale ist versioniert (`VERSION`, `CHANGELOG.md`, Details in `docs/entwic
 scripts/deploy.sh             # neue Version: Tests, DB-Sicherung, Archiv, übertragen, starten, Tag
 scripts/deploy.sh --zurueck 1.0.0   # zurück auf eine archivierte Version
 scripts/deploy.sh --versionen # archivierte Versionen anzeigen
-scripts/deploy.sh --examples  # zusätzlich Testspiele nach spiele/admin1/
+scripts/deploy.sh --examples  # zusätzlich Testspiele in den Spieleordner des Admins
 scripts/startvorlage.sh       # nach Änderungen an vorlage/ oder site/handbuch/prompt.txt – ZIP mit committen
 ```
 
