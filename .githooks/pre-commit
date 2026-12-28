@@ -1,0 +1,14 @@
+#!/bin/sh
+# Das Repo ist öffentlich (CLAUDE.md, Abschnitt 0): vor jedem Commit Absender, Namen und Geheimnisse prüfen.
+# Einmal je Klon einschalten: git config core.hooksPath .githooks
+case "$(git var GIT_AUTHOR_IDENT)" in
+	*@users.noreply.github.com\>*) ;;
+	*) echo "✗ Commit-Adresse ist nicht die noreply-Adresse von GitHub: git config user.email <ID>+<Konto>@users.noreply.github.com" >&2; exit 1 ;;
+esac
+sh scripts/namen-pruefen.sh || exit 1
+BL=$(command -v betterleaks || ls "$LOCALAPPDATA"/Microsoft/WinGet/Packages/Betterleaks*/betterleaks.exe 2>/dev/null | head -1)
+if [ -z "$BL" ]; then
+	echo "✗ betterleaks fehlt (Windows: winget install Betterleaks.Betterleaks, Mac: brew install betterleaks)." >&2; exit 1
+fi
+git diff --cached --no-color --no-ext-diff | "$BL" stdin --redact --no-banner --log-level=error || {
+	echo "✗ Betterleaks: mögliches Geheimnis im Commit. Falscher Alarm: Zeile mit „betterleaks:allow“ kennzeichnen." >&2; exit 1; }

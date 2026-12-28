@@ -1,0 +1,6 @@
+#!/bin/sh
+# Keine echten Namen in Commit-Nachrichten (CLAUDE.md, Abschnitt 0). Die Namen stehen in namen.lokal.
+[ -s namen.lokal ] || exit 0
+if tr -d '\r' < namen.lokal | grep -v '^ *$' | grep -qiwF -f - "$1"; then
+	echo "✗ Echter Name in der Commit-Nachricht." >&2; exit 1
+fi

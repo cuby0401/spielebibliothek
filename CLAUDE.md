@@ -54,6 +54,7 @@ Wächter (laufen in `scripts/deploy.sh` mit, ein Fehler bricht ab):
 - `node scripts/ui-pruefen.mjs` – jede Seite in der Liste `UMGEBAUT` hält die Regeln ein. Neue Seiten kommen dort hinein.
 - `node scripts/kontrast-pruefen.mjs` – alle Farbpaare (hell/dunkel × 6 Farben) erfüllen WCAG AA.
 - `sh scripts/namen-pruefen.sh` – keine echten Namen (Abschnitt 0).
+- Vor jedem Commit prüft `.githooks/` Absender, Namen und Geheimnisse (Betterleaks). Je Klon einmal: `git config core.hooksPath .githooks`.
 - Ende-zu-Ende: `scripts/e2e-bausteine.mjs` und `scripts/e2e-alle.sh`.
 
 ## 2. Wo ausprobieren
