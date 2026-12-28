@@ -7,7 +7,7 @@
 #                                        Seit 1.3.0 meist unnötig: „Für Live freigeben“ in der Probe spielt automatisch ein
 #                                        (Auftragsdienst auf dem Server, scripts/auftragsdienst.py). deploy.sh holt dann nur den Git-Tag nach.
 #   scripts/deploy.sh --ohne-probe       Live ohne Freigabe (nur im Notfall, z. B. dringender Hotfix)
-#   scripts/deploy.sh --examples         zusätzlich examples/* nach <Spiele>/seb/ kopieren
+#   scripts/deploy.sh --examples         zusätzlich examples/* nach <Spiele>/<Admin>/ kopieren
 #   scripts/deploy.sh --no-start         nur übertragen, nicht starten
 #   scripts/deploy.sh --gruendlich       zusätzlich alle Ende-zu-Ende-Tests und „Böse“ im Teststand (ca. 6–8 Min., für große Updates)
 #   scripts/deploy.sh --ohne-tests       Tests überspringen (nur im Notfall)
@@ -15,7 +15,7 @@
 #   scripts/deploy.sh --versionen        aufgehobene Versionen auf dem Server anzeigen
 #   scripts/deploy.sh --design           DESIGN-SPIELWIESE für die neue UI: Kopie der echten Daten, NUR über Tailscale,
 #                                        http://<NAS_GH>:18288 (nur SERVER_ORT=nas; auf der VM geschlossen) – ohne VERSION/CHANGELOG/Commit-Pflicht, jeder Branch.
-#                                        Nimmt auch nicht committete Dateien mit. NIE eine Cloudflare-Route darauf legen (automatisch seb).
+#                                        Nimmt auch nicht committete Dateien mit. NIE eine Cloudflare-Route darauf legen (automatisch Admin).
 #   scripts/deploy.sh --design --daten-behalten   Code erneuern, Daten der Spielwiese behalten
 #   scripts/deploy.sh --design --nur-site         nur site/ erneuern (CSS/JS), ohne Neustart – für schnelle Design-Runden
 #   scripts/deploy.sh --design --weg              Spielwiese abbauen
@@ -49,10 +49,13 @@ if git -C "$(dirname "$0")/.." grep --untracked -qIF -f /tmp/sb-adressen.$$ -- .
 	rm -f /tmp/sb-adressen.$$; exit 1
 fi
 rm -f /tmp/sb-adressen.$$
+sh "$(dirname "$0")/namen-pruefen.sh" || exit 1
 echo "  Server: $SERVER_ORT"
 ZIEL="${ZIEL:-$SB_STACK}"
 RELEASES="${RELEASES:-$SB_RELEASES}"
-SPIELE=$SB_SPIELE/seb
+ADMIN=$(sed -n 's/^ *ADMINS: *\([a-z0-9_-]*\).*/\1/p' "$(dirname "$0")/../compose.yaml")   # Ordner des Admins, einzige Quelle: compose.yaml
+[ -n "$ADMIN" ] || { echo "✗ ADMINS fehlt in compose.yaml." >&2; exit 1; }
+SPIELE=$SB_SPIELE/$ADMIN
 
 BEISPIELE=0
 STARTEN=1
@@ -133,7 +136,7 @@ NACHARBEIT='
 	find . -path ./config -prune -o -type f -exec chmod 644 {} +
 	chmod 755 scripts/*.sh
 	chmod 600 .env
-	# config/: savesvc (UID 10022) schreibt users.yaml (Admin-Panel), der Upload-Dienst (10021) liest, Admin darf alles.
+	# config/: savesvc (UID 10022) schreibt users.yaml (Admin-Panel), der Upload-Dienst (10021) liest, der Server-Admin darf alles.
 	# Caddy (10020) darf nur hindurch (x), um config/notaus.json zu sehen (Not-Aus, 1.4.0, Nachtest 08.11.) – lesen kann er dort nichts
 	chmod 770 config
 	setfacl -m u:10022:rwx,u:10021:rx,u:10020:x -d -m u:1000:rw,u:10022:rw,u:10021:r config
@@ -238,7 +241,7 @@ if [ "$DESIGN" = 1 ]; then
 		set -e; rm -rf /tmp/sb-design-repo && mkdir -p /tmp/sb-design-repo && tar -xf - -C /tmp/sb-design-repo
 		ART=design $DESIGN_HOSTS ZENTRALE_COMMIT=$COMMIT ZENTRALE_VERSION=$VERSION_DESIGN sh /tmp/sb-design-repo/scripts/teststand.sh up /tmp/sb-design-repo $BEHALTEN
 		rm -rf /tmp/sb-design-repo"
-	echo "✓ Design-Spielwiese läuft: $DESIGN_URL  (nur über Tailscale, automatisch als seb)"
+	echo "✓ Design-Spielwiese läuft: $DESIGN_URL  (nur über Tailscale, automatisch als Admin)"
 	exit 0
 fi
 

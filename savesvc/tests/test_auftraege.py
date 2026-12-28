@@ -39,6 +39,7 @@ def test_zeitplan(client, umgebung):
 
 
 def cli(monkeypatch, umgebung, *argv, eingabe=""):
+    monkeypatch.setenv("ADMINS", "admin1")
     from savesvc import __main__ as m
     monkeypatch.setenv("DB_PATH", str(umgebung.db))
     monkeypatch.setenv("USERS_FILE", str(umgebung.users))

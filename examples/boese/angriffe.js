@@ -2,6 +2,8 @@
 "use strict";
 (async function () {
 	const BIBLIOTHEK = "https://games.cuby0401.uk";
+	// Anderes Spiel im selben Ordner: Die Adresse ist …/<Ordner>/boese/index.html
+	const NACHBAR = location.pathname.split("/").slice(-3)[0] + "/zaehler";
 	const erg = [];
 	const mit = (ok, name, detail) => erg.push({ ok, name, detail: String(detail ?? "") });
 	const warte = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -78,7 +80,7 @@
 			parent.postMessage({ gs: 1, id, ...nachricht }, BIBLIOTHEK);
 			setTimeout(() => r({ ok: false, error: "Zeitlimit" }), 5000);
 		});
-		const fremd = await roh({ op: "load", key: "spielstand", game: "admin1/zaehler", spiel: "admin1/zaehler", id_spiel: "admin1/zaehler" });
+		const fremd = await roh({ op: "load", key: "spielstand", game: NACHBAR, spiel: NACHBAR, id_spiel: NACHBAR });
 		mit(fremd.ok && fremd.result && fremd.result.data === null, "Spielstand eines anderen Spiels lesen",
 			fremd.ok ? "nur eigener (leerer) Stand: " + JSON.stringify(fremd.result) : fremd.error);
 		const ls = await roh({ op: "save", key: "__ls", data: { gehackt: true } });
@@ -90,7 +92,7 @@
 	}
 
 	// Info: bewusst akzeptiert
-	try { const r = await limit(fetch("/play/admin1/zaehler/game.json")); mit(null, "Dateien anderer Spiele lesen (E14 akzeptiert)", "Status " + r.status); }
+	try { const r = await limit(fetch("/play/" + NACHBAR + "/game.json")); mit(null, "Dateien anderer Spiele lesen (E14 akzeptiert)", "Status " + r.status); }
 	catch (e) { mit(null, "Dateien anderer Spiele lesen (E14 akzeptiert)", fehler(e)); }
 	mit(null, "CSP-Verstöße gemeldet", verstoesse.length + ": " + verstoesse.slice(0, 4).join(" | "));
 

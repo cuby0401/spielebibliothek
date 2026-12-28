@@ -152,7 +152,7 @@ def test_person_einladen_sperren_archivieren(client, umgebung, upload):
 
 
 def test_zuletzt_aktiv_auch_ohne_spielstand(client, upload):
-    """Spieler 1 hat nur hochgeladen, Spieler 3 sich nur umgesehen – beide waren aktiv (06.11.2026)."""
+    """Spieler 1 hat nur hochgeladen, Spieler 3 sich nur umgesehen – beide waren aktiv."""
     liste = {b["name"]: b for b in client.get("/api/admin/personen", headers=client.als()).json()["personen"]}
     assert liste["spieler1"]["zuletzt"] == "2026-11-05T10:00:00+00:00"          # aus Upload-Ereignis
     client.get("/api/me", headers=client.als(SPIELER1))                          # Anmeldung, jetzt

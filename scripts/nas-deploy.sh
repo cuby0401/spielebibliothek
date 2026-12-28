@@ -77,7 +77,7 @@ find . -path ./config -prune -o -type d -exec chmod 755 {} +
 find . -path ./config -prune -o -type f -exec chmod 644 {} +
 chmod 755 scripts/*.sh
 chmod 600 .env
-# config/: savesvc (UID 10022) schreibt users.yaml (Admin-Panel), der Upload-Dienst (10021) liest, Admin darf alles.
+# config/: savesvc (UID 10022) schreibt users.yaml (Admin-Panel), der Upload-Dienst (10021) liest, der Server-Admin darf alles.
 # Caddy (10020) darf nur hindurch (x), um config/notaus.json zu sehen (Not-Aus, 1.4.0, Nachtest 08.11.) – lesen kann er dort nichts
 chmod 770 config
 setfacl -m u:10022:rwx,u:10021:rx,u:10020:x -d -m u:1000:rw,u:10022:rw,u:10021:r config 2>/dev/null || true

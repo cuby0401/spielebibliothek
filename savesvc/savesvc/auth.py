@@ -57,7 +57,7 @@ class Benutzerliste:
         zeilen = "".join(f"{yaml.safe_dump({e: n}, allow_unicode=True).strip()}\n" for e, n in sorted(zuordnung.items(), key=lambda x: x[1]))
         tmp = self.pfad.with_name(f".{self.pfad.name}.neu")
         tmp.write_text(kopf + zeilen, encoding="utf-8")
-        # Gruppenbits = ACL-Maske: Admin und der Upload-Dienst behalten ihre Rechte (live per ACL). „other“ darf lesen,
+        # Gruppenbits = ACL-Maske: Der Server-Admin und der Upload-Dienst behalten ihre Rechte (live per ACL). „other“ darf lesen,
         # damit der Upload-Dienst die Datei auch dort lesen kann, wo es keine ACL gibt (Teststand, Probe) – den Zugriff
         # von außen verhindert der Ordner config/ (live 770).
         os.chmod(tmp, 0o664)

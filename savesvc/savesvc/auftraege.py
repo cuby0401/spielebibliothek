@@ -3,7 +3,7 @@
 Wer was darf – absichtlich streng getrennt:
   - Der Speicher-Dienst (hängt am Internet) legt nur AUFTRÄGE in die Datenbank: Art und Ziel aus einer festen Liste.
     Er hat keinen Zugriff auf Docker und kann selbst nichts ausführen.
-  - Der Auftragsdienst (scripts/auftragsdienst.py) läuft als Cron-Job auf der NAS unter Admin. Er holt Aufträge mit
+  - Der Auftragsdienst (scripts/auftragsdienst.py) läuft als Cron-Job auf der NAS unter dem Server-Admin. Er holt Aufträge mit
     `docker exec … python -m savesvc auftraege-holen`, führt NUR die fest eingebauten Aufgaben aus und meldet das
     Ergebnis mit `… auftrag-fertig` zurück. Er nimmt nie Befehle, Pfade oder Parameter aus der Datenbank entgegen.
   - Live-Deploy nach Freigabe: Der Auftragsdienst prüft selbst die Freigabe in der Probe (freigabe.json) gegen den dort

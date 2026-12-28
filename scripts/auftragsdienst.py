@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Auftragsdienst der Spielebibliothek – läuft jede Minute als Cron-Job auf dem Server (NAS oder Docker-VM) unter Admin (Zentrale 1.3.0).
+"""Auftragsdienst der Spielebibliothek – läuft jede Minute als Cron-Job auf dem Server (NAS oder Docker-VM) unter dem Server-Admin (Zentrale 1.3.0).
 
 Einrichten (einmalig, vom Mac):  sh scripts/auftragsdienst-einrichten.sh
 Log auf dem Server:              /tmp/sb-auftragsdienst.log

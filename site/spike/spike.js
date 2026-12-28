@@ -4,7 +4,7 @@
 // - speichert sie stellvertretend im eigenen localStorage (später: savesvc)
 "use strict";
 
-const SPIELE = { spike: "seb/spike", "legacy-localstorage": "seb/legacy-localstorage" };
+const SPIELE = { spike: "seb/spike", "legacy-localstorage": "seb/legacy-localstorage" };   // NAME-OK (Ordner auf dem Server)
 const PLAY = "https://play.cuby0401.uk";
 const params = new URLSearchParams(location.search);
 const param = params.get("spiel");

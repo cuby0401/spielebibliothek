@@ -66,7 +66,7 @@ Ablauf beim Schreiben:
 3. Abbruch, wenn eine Richtlinie nicht „allow“ ist oder unter „Einschließen“ etwas anderes als E-Mails steht
    (z. B. „Jeder“, ganze Domains, IP-Bereiche). Solche Richtlinien bitte von Hand pflegen.
 4. Anzeige aller Änderungen, Bestätigung mit **ja**. Mehr als 3 Entfernungen auf einmal nur mit `--viele`.
-   Admins (`ADMINS`, also admin1) werden nie entfernt, eine Richtlinie wird nie leer.
+   Admins (`ADMINS`) werden nie entfernt, eine Richtlinie wird nie leer.
 5. Sicherung der Richtlinie als JSON unter `~/Library/Application Support/spielebibliothek/cloudflare/` (Modus 600).
 6. Schreiben: alle Felder unverändert zurück, nur die E-Mail-Liste neu.
 7. **Gegenprobe**: neu lesen – stehen genau die erwarteten E-Mails drin, und ist sonst nichts anders? Wenn nicht: laute

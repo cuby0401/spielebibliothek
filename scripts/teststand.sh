@@ -21,11 +21,11 @@
 #                  ART=design sh teststand.sh up <repo-dir> [--daten-behalten] | down     (sonst: scripts/deploy.sh --design)
 #                  games → http://$GH:18288  play → http://$PH:18289  upload → http://$UH:18290
 #                  GH/PH/UH = Tailscale-Name, Tailscale-IP und Kurzname der NAS – deploy.sh reicht sie aus lokal.env herein.
-#                  Automatisch als seb angemeldet (DEV_USER). Deshalb: NIE eine Cloudflare-Route auf 18288–18290 legen
+#                  Automatisch als Admin angemeldet (DEV_USER). Deshalb: NIE eine Cloudflare-Route auf 18288–18290 legen
 #                  (Lehre vom 07.11.2026). Kein Wächter, kein Home Assistant, kein SMTP, kein Backup, kein Cloudflare-Abgleich.
 #
-# Im Teststand ist man automatisch als seb angemeldet (DEV_USER) – Cloudflare Access gibt es dort nicht.
-# In der Probe nicht mehr (07.11.2026): Nach dem Anlegen der Tunnel-Routen war sie kurz ohne Anmeldung als „seb“ im Internet.
+# Im Teststand ist man automatisch als Admin angemeldet (DEV_USER) – Cloudflare Access gibt es dort nicht.
+# In der Probe nicht mehr (07.11.2026): Nach dem Anlegen der Tunnel-Routen war sie kurz ohne Anmeldung als Admin im Internet.
 set -eu
 ART=${ART:-test}
 # Pfade auf dem Server – deploy.sh gibt sie aus scripts/lokal.sh mit (SB_UMGEBUNG). Ohne Angabe die der NAS.
@@ -40,6 +40,9 @@ GH=${GH:-127.0.0.1}
 PH=${PH:-localhost}
 UH=${UH:-upload.localhost}
 MH=${MH:-mcp.localhost}   # MCP-Server (1.6.0): Testserver test-mcp.cuby0401.uk, sonst nur über den Host-Kopf erreichbar
+# Name des Admins: Probe und Design laufen mit echten Daten, also wie live (compose.yaml), der Teststand mit einem Platzhalter
+if [ "$ART" = test ]; then ADMIN=admin1; else ADMIN=$(sed -n 's/^ *ADMINS: *\([a-z0-9_-]*\).*/\1/p' "$(dirname "$0")/../compose.yaml"); fi
+[ -n "$ADMIN" ] || { echo "✗ ADMINS fehlt in compose.yaml." >&2; exit 1; }
 if [ "$ART" = probe ]; then
 	N=sbprobe; T=$SB_ABLAGE/spielebibliothek-probe; PG=18188; PP=18189; PU=18190
 	GH=test.cuby0401.uk; PH=test-play.cuby0401.uk; UH=test-upload.cuby0401.uk; MH=test-mcp.cuby0401.uk
@@ -62,7 +65,7 @@ elif [ "$ART" = design ]; then
 	# Tailscale läuft auf der NAS als Container (Host-Netz, --tun=userspace-networking): Es reicht Zugriffe auf
 	# <Tailscale-IP>:<Port> an 127.0.0.1:<Port> weiter. Deshalb nur an 127.0.0.1 lauschen – so kommt Tailscale ran, das LAN nicht.
 	TS=${TS:-127.0.0.1}
-	ANMELDUNG="-e DEV_USER=seb -e DEV_ALLOW=1"
+	ANMELDUNG="-e DEV_USER=$ADMIN -e DEV_ALLOW=1"
 	COOKIE_SECURE=0
 	PORTS="-p $TS:$PG:8080 -p $TS:$PP:8080 -p $TS:$PU:8080"
 	TESTERGEBNISSE=$T/tests
@@ -71,7 +74,7 @@ elif [ "$ART" = design ]; then
 else
 	N=sbtest; T=/tmp/sb-teststand; PG=18088; PP=18089; PU=18090
 	G="http://$GH:$PG"; P="http://$PH:$PP"; U="http://$UH:$PU"
-	ANMELDUNG="-e DEV_USER=seb -e DEV_ALLOW=1"
+	ANMELDUNG="-e DEV_USER=$ADMIN -e DEV_ALLOW=1"
 	NEUSTART=""                            # Teststand für die automatischen Tests: nur kurz, nicht neu starten
 	COOKIE_SECURE=0
 	PORTS="-p $PG:8080 -p $PP:8080 -p $PU:8080"
@@ -112,7 +115,7 @@ site)
 	echo "$ART: site/ erneuert";;
 down)
 	entfernen
-	# Dateien der Container (UID 10021/10022) darf Admin nicht löschen – über einen Container aufräumen
+	# Dateien der Container (UID 10021/10022) darf der Server-Admin nicht löschen – über einen Container aufräumen
 	[ -d "$T" ] && docker run --rm -v "$(dirname "$T")":/t caddy:2 rm -rf "/t/$(basename "$T")"
 	rm -rf "$T" 2>/dev/null || true; echo "$ART entfernt";;
 up)
@@ -122,7 +125,7 @@ up)
 		docker run --rm -v "$(dirname "$T")":/t caddy:2 rm -rf "/t/$(basename "$T")/repo"
 	else
 		[ -d "$T" ] && docker run --rm -v "$(dirname "$T")":/t caddy:2 rm -rf "/t/$(basename "$T")"
-		mkdir -p "$T/data" "$T/udata" "$T/config" "$T/spiele/seb"
+		mkdir -p "$T/data" "$T/udata" "$T/config" "$T/spiele/$ADMIN"
 		if [ "$ART" = probe ] || [ "$ART" = design ]; then
 			# frische Kopie der echten Daten: konsistente DB-Kopie aus dem laufenden Dienst, dazu Spiele, Konten, Upload-Passwörter
 			docker exec spielebibliothek-savesvc python -m savesvc backup /data/backup/probe-kopie.db >/dev/null
@@ -134,7 +137,7 @@ up)
 			date -u +%Y-%m-%dT%H:%M:%S+00:00 > "$T/data/kopie-von" 2>/dev/null || docker run --rm -v "$T":/z caddy:2 sh -c "date -u +%Y-%m-%dT%H:%M:%S+00:00 > /z/data/kopie-von"
 			echo "  Kopie der echten Daten angelegt"
 		else
-			printf 'seb@example.com: seb\nspieler1@example.com: spieler1\n' > "$T/config/users.yaml"
+			printf 'admin1@example.com: admin1\nspieler1@example.com: spieler1\n' > "$T/config/users.yaml"
 			mkdir -p "$T/spiele/spieler1"   # vor dem Start: Wer bei der Übernahme ins CRM einen Ordner hat, wird Entwickler (wie live)
 		fi
 		docker run --rm -v "$T":/z caddy:2 sh -c 'chmod -R a+rwX /z/data /z/udata /z/config /z/spiele'
@@ -150,7 +153,7 @@ up)
 		-e "s#savesvc:8000#$N-savesvc:8000#" -e "s#upload:8000#$N-upload:8000#" "$T/repo/Caddyfile" > "$T/Caddyfile"
 	# Zeilen mit „# NUR-LIVE“ (z. B. die Sperre der Testseite /ui-test/) gelten nur live und auf dem Testserver
 	if [ "$ART" != probe ]; then grep -v '# NUR-LIVE' "$T/Caddyfile" > "$T/Caddyfile.neu" && mv "$T/Caddyfile.neu" "$T/Caddyfile"; fi
-	if [ "$ART" = test ]; then for d in "$T/repo/examples"/*/; do cp -r "$d" "$T/spiele/seb/$(basename "$d")"; done; fi
+	if [ "$ART" = test ]; then for d in "$T/repo/examples"/*/; do cp -r "$d" "$T/spiele/$ADMIN/$(basename "$d")"; done; fi
 	chmod -R a+rX "$T/repo" "$T/Caddyfile"
 	docker run --rm -v "$T":/z caddy:2 sh -c 'chmod -R a+rwX /z/spiele'
 	docker network create $N >/dev/null
@@ -162,7 +165,7 @@ up)
 	# Speicher-Dienst und Caddy Leserechte; hier greift setfacl nicht (Dateien gehören root), also über die Gruppe (1.6.0).
 	docker run -d $NEUSTART --name $N-savesvc --network $N --group-add 10021 $ANMELDUNG -e WAECHTER=0 -e IDENTITAET_UUID=${IDENTITAET_UUID:-1} \
 		-e TESTPLAN_DIR=/testplan -e TESTERGEBNISSE=/tests/ergebnisse.db -v "$T/repo/${TESTPLAENE:-tests/manuell}:/testplan:ro" -v "$TESTERGEBNISSE:/tests" \
-		-e ADMINS=seb -e TESTER=spieler2 -e INTERN_TOKEN=test-token -e UPLOAD_URL=http://$N-upload:8000 \
+		-e ADMINS=$ADMIN -e TESTER=spieler2 -e INTERN_TOKEN=test-token -e UPLOAD_URL=http://$N-upload:8000 \
 		-e PROBE="$( [ "$ART" = probe ] && echo 1 || echo 0 )" -e DESIGN="$( [ "$ART" = design ] && echo 1 || echo 0 )" -e ZENTRALE_COMMIT="${ZENTRALE_COMMIT:-}" -e ZENTRALE_VERSION="${ZENTRALE_VERSION:-}" \
 		-v "$T/data:/data" -v "$T/spiele:/spiele:ro" -v "$T/config:/config" spielebibliothek-savesvc:$N >/dev/null
 	docker run -d $NEUSTART --name $N-upload --network $N --user 10021:10021 $ANMELDUNG -e UPLOAD_DATA=/data \

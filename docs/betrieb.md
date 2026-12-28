@@ -14,14 +14,14 @@ die Pfade je Ort stehen in `scripts/lokal.sh`.
 | `/mnt/nas/games/vm-sicherung/aktuell/` | nächtliche Kopie der Datenbanken und Konfiguration | NAS (borgmatic sichert sie) | root (`sicherung-export.sh`) |
 | `/opt/stacks/spielebibliothek-daten/data/` | `saves.db`, `backup/` | lokale Platte | savesvc (UID 10022) |
 | `/opt/stacks/spielebibliothek-daten/upload/` | `upload.db`, `geheimnis` | lokale Platte | Upload-Dienst (UID 10021) |
-| `/opt/stacks/spielebibliothek/` | dieses Repo (per `deploy.sh`) + `.env` + `config/` | lokale Platte | Admin |
-| `/opt/stacks/spielebibliothek-{releases,quelle,probe,tests}/` | Versionsarchiv, Live-Stand für Tests, Probe, Testergebnisse | lokale Platte | Admin / Probe |
+| `/opt/stacks/spielebibliothek/` | dieses Repo (per `deploy.sh`) + `.env` + `config/` | lokale Platte | Server-Admin |
+| `/opt/stacks/spielebibliothek-{releases,quelle,probe,tests}/` | Versionsarchiv, Live-Stand für Tests, Probe, Testergebnisse | lokale Platte | Server-Admin / Probe |
 
 Feste Regeln:
 - **Datenbanken nie auf einer Netzwerkfreigabe.** Nur die Spiele liegen auf der NAS.
 - **Freigaben nur per SMB (cifs), nie NFS** – NFS hat die NAS schon zum Absturz gebracht.
 - SMB kennt keine ACLs: Die Freigabe ist mit `uid=10021,gid=10021,dir_mode=0770,file_mode=0660` eingebunden. Caddy und der
-  Speicher-Dienst lesen über die Gruppe 10021 (`group_add` in `compose.yaml`), Admin ist auf der VM ebenfalls in der Gruppe.
+  Speicher-Dienst lesen über die Gruppe 10021 (`group_add` in `compose.yaml`), der Server-Admin ist auf der VM ebenfalls in der Gruppe.
 - Pfade bekommt `compose.yaml` aus der `.env` des Servers: `SPIELE_DIR`, `DATEN_DIR`, `UPLOAD_DATEN_DIR` (leer = Pfade der NAS).
 
 **Einrichten** (einmalig, idempotent): Stack übertragen, dann auf der VM
@@ -38,14 +38,14 @@ den Cron-Job der Sicherung. Danach `sh scripts/auftragsdienst-einrichten.sh` vom
 | `/volume1/games/filebrowser/` | File-Browser-Datenbank | filebrowser (UID 10021) |
 | `/volume1/docker/spielebibliothek/` | dieses Repo (per `deploy.sh`) + `.env` | Admin |
 
-Caddy läuft als UID 10020 und darf `spiele/` nur lesen. Admin (1000) darf überall alles.
+Caddy läuft als UID 10020 und darf `spiele/` nur lesen. Der Server-Admin (UID 1000) darf überall alles.
 Die genauen ACLs setzt `scripts/nas-setup.sh`.
 
 ## Phase 0 – einmalige Einrichtung
 
 1. **UGOS → Dateiverwaltung/Freigabeordner:** neuen Freigabeordner `games` auf volume1 anlegen.
    - Papierkorb für diesen Ordner ausschalten (sonst legt UGOS `#recycle/` an und gelöschte Spiele sammeln sich dort).
-   - Zugriff: nur `Admin` Lesen/Schreiben. Keine SMB-Freigabe für Kollegen.
+   - Zugriff: nur der Server-Admin Lesen/Schreiben. Keine SMB-Freigabe für Kollegen.
 2. **Stack übertragen** (vom Mac): `scripts/deploy.sh --no-start` – legt `/volume1/docker/spielebibliothek/` an.
    Noch nicht starten: Docker würde fehlende Mount-Pfade unter `/volume1/games` sonst als root anlegen.
 3. **Rechte setzen** (auf der NAS, braucht sudo):
